@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:myhaystack/core/utils/url_utils.dart';
 import 'package:myhaystack/features/preferences/presentation/viewmodels/preferences_viewmodel.dart';
 import 'package:myhaystack/shared/presentation/providers/app_providers.dart';
 
@@ -38,6 +39,10 @@ class _ConnectionModalState extends ConsumerState<ConnectionModal> {
   }
 
   Future<void> _checkConnection() async {
+    final rawUrl = _urlController.text.trim();
+    final isProtocolExplicit = UrlUtils.hasProtocol(rawUrl);
+    final serverUrl = UrlUtils.normalizeServerUrl(rawUrl);
+
     setState(() {
       _isChecking = true;
       _checkSuccess = false;
@@ -48,7 +53,7 @@ class _ConnectionModalState extends ConsumerState<ConnectionModal> {
       final apiService = ref.read(maclessHaystackAPIServiceProvider);
 
       final success = await apiService.checkConnection(
-        serverUrl: _urlController.text.trim(),
+        serverUrl: serverUrl,
         username: _userController.text.trim(),
         password: _passController.text.trim(),
       );
@@ -58,10 +63,16 @@ class _ConnectionModalState extends ConsumerState<ConnectionModal> {
         _checkSuccess = success;
       });
     } catch (e) {
+      var message = e.toString().replaceAll("Exception: ", "");
+      if (!isProtocolExplicit) {
+        message += '\n\nNote: no protocol was entered, so https:// was '
+            'assumed. If your server does not support HTTPS, enter the URL '
+            'manually starting with http://.';
+      }
       setState(() {
         _isChecking = false;
         _checkSuccess = false;
-        _errorMessage = e.toString().replaceAll("Exception: ", "");
+        _errorMessage = message;
       });
     }
   }
@@ -78,7 +89,9 @@ class _ConnectionModalState extends ConsumerState<ConnectionModal> {
   void _savePreferences() {
     final viewModel = ref.read(preferencesViewModelProvider.notifier);
 
-    viewModel.updateServerUrl(_urlController.text.trim());
+    viewModel.updateServerUrl(
+      UrlUtils.normalizeServerUrl(_urlController.text.trim()),
+    );
     viewModel.updateUsername(_userController.text.trim());
     viewModel.updatePassword(_passController.text.trim());
 

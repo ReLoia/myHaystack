@@ -1,3 +1,4 @@
+import 'package:myhaystack/core/utils/url_utils.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class PreferencesService {
@@ -16,8 +17,10 @@ class PreferencesService {
 
   String get serverUrl => _prefs.getString(_serverUrlKey) ?? '';
 
-  Future<void> setServerUrl(String value) =>
-      _prefs.setString(_serverUrlKey, value);
+  Future<void> setServerUrl(String value) => _prefs.setString(
+    _serverUrlKey,
+    UrlUtils.normalizeServerUrl(value),
+  );
 
   String get username => _prefs.getString(_usernameKey) ?? '';
 
