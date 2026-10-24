@@ -8,13 +8,19 @@ class PreferencesState {
   final String password;
   final int daysRetrieval;
   final bool autoPanAtStartup;
+  final String basemapProvider;
+  final String cartoApiKey;
+  final bool onboardingCompleted;
 
   PreferencesState({
     required this.serverUrl,
     required this.username,
     required this.password,
     required this.daysRetrieval,
-    required this.autoPanAtStartup
+    required this.autoPanAtStartup,
+    required this.basemapProvider,
+    required this.cartoApiKey,
+    required this.onboardingCompleted,
   });
 
   PreferencesState copyWith({
@@ -22,14 +28,20 @@ class PreferencesState {
     String? username,
     String? password,
     int? daysRetrieval,
-    bool? autoPanAtStartup
+    bool? autoPanAtStartup,
+    String? basemapProvider,
+    String? cartoApiKey,
+    bool? onboardingCompleted,
   }) {
     return PreferencesState(
       serverUrl: serverUrl ?? this.serverUrl,
       username: username ?? this.username,
       password: password ?? this.password,
       daysRetrieval: daysRetrieval ?? this.daysRetrieval,
-      autoPanAtStartup: autoPanAtStartup ?? this.autoPanAtStartup
+      autoPanAtStartup: autoPanAtStartup ?? this.autoPanAtStartup,
+      basemapProvider: basemapProvider ?? this.basemapProvider,
+      cartoApiKey: cartoApiKey ?? this.cartoApiKey,
+      onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
     );
   }
 }
@@ -45,7 +57,10 @@ class PreferencesNotifier extends Notifier<PreferencesState> {
       username: _prefs.username,
       password: _prefs.password,
       daysRetrieval: _prefs.daysRetrieval,
-      autoPanAtStartup: _prefs.autoPanAtStartup
+      autoPanAtStartup: _prefs.autoPanAtStartup,
+      basemapProvider: _prefs.basemapProvider,
+      cartoApiKey: _prefs.cartoApiKey,
+      onboardingCompleted: _prefs.onboardingCompleted,
     );
   }
 
@@ -72,6 +87,21 @@ class PreferencesNotifier extends Notifier<PreferencesState> {
   Future<void> updateAutoPanAtStartup(bool value) async {
     await _prefs.setAutoPanAtStartup(value);
     state = state.copyWith(autoPanAtStartup: value);
+  }
+
+  Future<void> updateBasemapProvider(String value) async {
+    await _prefs.setBasemapProvider(value);
+    state = state.copyWith(basemapProvider: value);
+  }
+
+  Future<void> updateCartoApiKey(String value) async {
+    await _prefs.setCartoApiKey(value);
+    state = state.copyWith(cartoApiKey: value);
+  }
+
+  Future<void> updateOnboardingCompleted(bool value) async {
+    await _prefs.setOnboardingCompleted(value);
+    state = state.copyWith(onboardingCompleted: value);
   }
 }
 

@@ -3,11 +3,12 @@ import 'dart:io';
 
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_map_tile_caching/flutter_map_tile_caching.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_sharing_intent/flutter_sharing_intent.dart';
 import 'package:flutter_sharing_intent/model/sharing_file.dart';
 import 'package:myhaystack/features/map/presentation/screens/map.dart';
+import 'package:myhaystack/features/onboarding/presentation/screens/onboarding.dart';
+import 'package:myhaystack/features/preferences/presentation/viewmodels/preferences_viewmodel.dart';
 import 'package:myhaystack/shared/presentation/providers/app_providers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -16,9 +17,6 @@ import 'features/find_my/presentation/viewmodels/item_management_viewmodel.dart'
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final sharedPrefs = await SharedPreferences.getInstance();
-
-  await FMTCObjectBoxBackend().initialise();
-  await const FMTCStore('mapStore').manage.create();
 
   runApp(
     ProviderScope(
@@ -122,6 +120,12 @@ class _AppLayoutState extends ConsumerState<AppLayout> {
 
   @override
   Widget build(BuildContext context) {
-    return const MapPage();
+    final onboardingCompleted = ref.watch(
+      preferencesViewModelProvider.select((s) => s.onboardingCompleted),
+    );
+
+    return onboardingCompleted
+        ? const MapPage()
+        : const OnboardingPage();
   }
 }

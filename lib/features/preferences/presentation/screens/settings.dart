@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:myhaystack/features/find_my/presentation/screens/item_management.dart';
+import 'package:myhaystack/features/map/data/models/basemap_provider.dart';
+import 'package:myhaystack/features/onboarding/presentation/screens/onboarding.dart';
 import 'package:myhaystack/features/preferences/presentation/viewmodels/preferences_viewmodel.dart';
 
 import '../widgets/connection_modal.dart';
@@ -49,6 +51,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final viewModel = ref.read(preferencesViewModelProvider.notifier);
 
     final bool isConnectionPrefMissing = state.serverUrl.isEmpty;
+    final basemapProvider = BasemapProvider.fromStorage(
+      state.basemapProvider,
+    );
+    final bool isCartoKeyMissing =
+        basemapProvider.requiresApiKey && state.cartoApiKey.isEmpty;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -94,6 +101,41 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     ],
                   ),
                   onTap: () => _openConnectionModal(context, state, viewModel),
+                ),
+
+                const Divider(height: 32),
+
+                const SectionTitle(title: 'Map'),
+                ListTile(
+                  leading: const Icon(Icons.map),
+                  title: const Text('Map Provider'),
+                  subtitle: Text(
+                    isCartoKeyMissing
+                        ? '${basemapProvider.label} — API key missing'
+                        : basemapProvider.label,
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isCartoKeyMissing) ...[
+                        Icon(
+                          Icons.error_outline,
+                          color: theme.colorScheme.error,
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      const Icon(Icons.chevron_right),
+                    ],
+                  ),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const OnboardingPage(
+                          isFirstLaunch: false,
+                        ),
+                      ),
+                    );
+                  },
                 ),
 
                 const Divider(height: 32),
