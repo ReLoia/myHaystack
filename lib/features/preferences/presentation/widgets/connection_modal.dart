@@ -19,6 +19,7 @@ class _ConnectionModalState extends ConsumerState<ConnectionModal> {
   bool _isChecking = false;
   bool _checkSuccess = false;
   String? _errorMessage;
+  Future<String?>? _backendVersion;
 
   @override
   void initState() {
@@ -28,7 +29,18 @@ class _ConnectionModalState extends ConsumerState<ConnectionModal> {
     _urlController = TextEditingController(text: prefsState.serverUrl);
     _userController = TextEditingController(text: prefsState.username);
     _passController = TextEditingController(text: prefsState.password);
+    if (prefsState.serverUrl.isNotEmpty) {
+      _backendVersion = _loadBackendVersion();
+    }
   }
+
+  Future<String?> _loadBackendVersion() => ref
+      .read(maclessHaystackAPIServiceProvider)
+      .getBackendVersion(
+        serverUrl: UrlUtils.normalizeServerUrl(_urlController.text),
+        username: _userController.text.trim(),
+        password: _passController.text.trim(),
+      );
 
   @override
   void dispose() {
@@ -47,6 +59,7 @@ class _ConnectionModalState extends ConsumerState<ConnectionModal> {
       _isChecking = true;
       _checkSuccess = false;
       _errorMessage = null;
+      _backendVersion = _loadBackendVersion();
     });
 
     try {
@@ -58,14 +71,17 @@ class _ConnectionModalState extends ConsumerState<ConnectionModal> {
         password: _passController.text.trim(),
       );
 
+      if (!mounted) return;
       setState(() {
         _isChecking = false;
         _checkSuccess = success;
       });
     } catch (e) {
+      if (!mounted) return;
       var message = e.toString().replaceAll("Exception: ", "");
       if (!isProtocolExplicit) {
-        message += '\n\nNote: no protocol was entered, so https:// was '
+        message +=
+            '\n\nNote: no protocol was entered, so https:// was '
             'assumed. If your server does not support HTTPS, enter the URL '
             'manually starting with http://.';
       }
@@ -78,10 +94,11 @@ class _ConnectionModalState extends ConsumerState<ConnectionModal> {
   }
 
   void _onInputChanged(String _) {
-    if (_checkSuccess || _errorMessage != null) {
+    if (_checkSuccess || _errorMessage != null || _backendVersion != null) {
       setState(() {
         _checkSuccess = false;
         _errorMessage = null;
+        _backendVersion = null;
       });
     }
   }
@@ -113,11 +130,13 @@ class _ConnectionModalState extends ConsumerState<ConnectionModal> {
                 border: OutlineInputBorder(),
               ),
               keyboardType: TextInputType.url,
+              readOnly: _isChecking,
               onChanged: _onInputChanged,
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _userController,
+              readOnly: _isChecking,
               decoration: const InputDecoration(
                 labelText: 'Username',
                 border: OutlineInputBorder(),
@@ -132,8 +151,25 @@ class _ConnectionModalState extends ConsumerState<ConnectionModal> {
                 border: OutlineInputBorder(),
               ),
               obscureText: true,
+              readOnly: _isChecking,
               onChanged: _onInputChanged,
             ),
+
+            if (_backendVersion != null)
+              FutureBuilder<String?>(
+                future: _backendVersion,
+                builder: (context, snapshot) {
+                  final version = snapshot.data;
+                  if (snapshot.connectionState != ConnectionState.done ||
+                      version == null) {
+                    return const SizedBox.shrink();
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 16),
+                    child: Text(version),
+                  );
+                },
+              ),
 
             if (_errorMessage != null) ...[
               const SizedBox(height: 16),
