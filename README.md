@@ -16,6 +16,7 @@ _A remake of Macless Haystack (originally OpenHaystack) Mobile App._
 
 This application (currently) has the following features:
 
+- enabling auto-fetch per tag and setting quiet hours on a compatible server
 - seeing items on a map
 - importing a key (or multiple keys) from JSON
 - viewing items history

@@ -85,6 +85,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       if (updated != null) {
         await keys.setServerHistoryToken(backend, updated);
         if (mounted) {
+          ref.invalidate(collectionStatusProvider);
           setState(() => _historyTokenRevision++);
         }
       }

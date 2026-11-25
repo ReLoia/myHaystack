@@ -21,6 +21,29 @@ typedef ServerAppleAccount = ({
   String? accountLabel,
   bool authPaused,
 });
+typedef ServerAutoFetchStatus = ({
+  bool? enabled,
+  bool authPaused,
+  int enabledLookupKeys,
+  CollectionJob? lastJob,
+  List<CollectionKeyStatus> keys,
+});
+typedef CollectionJob = ({int id, String outcome, DateTime at, String? error});
+typedef CollectionKeyStatus = ({
+  String keyId,
+  DateTime? lastObservedAt,
+  CollectionPoll? lastPoll,
+});
+typedef CollectionPoll = ({
+  int jobId,
+  DateTime checkedAt,
+  String outcome,
+  int inserted,
+  int duplicates,
+  int invalid,
+  String? error,
+});
+
 enum AppleAccountStatus { cached, missing, invalid }
 
 class ServerHistoryException implements Exception {
@@ -163,6 +186,122 @@ class ServerHistoryService {
       }
     }
     return false;
+  }
+
+  Future<ServerAutoFetchStatus> getAutoFetchStatus(
+    String backend,
+    TrackedItem item,
+  ) => getCollectionStatus(backend, item.id);
+
+  Future<ServerAutoFetchStatus> getCollectionStatus(
+    String backend,
+    String itemId,
+  ) async {
+    final response = await _request(backend, ['collection-status']);
+    if (response case {
+      'enabled_lookup_keys': final int count,
+      'auth_paused': final bool paused,
+      'last_job': final job,
+      'tags': final List tags,
+    }) {
+      final lastJob = _collectionJob(job);
+      final savedId = _preferences.getServerTagId(backend, itemId);
+      final id = savedId ?? itemId;
+      for (final tag in tags) {
+        if (tag case {'id': final String tagId} when tagId == id) {
+          if (tag case {
+            'enabled': final bool enabled,
+            'keys': final List keys,
+          }) {
+            final status = (
+              enabled: enabled,
+              authPaused: paused,
+              enabledLookupKeys: count,
+              lastJob: lastJob,
+              keys: keys.map<CollectionKeyStatus>(_collectionKey).toList(),
+            );
+            if (savedId == null) {
+              await _preferences.setServerTagId(backend, itemId, id);
+            }
+            return status;
+          }
+          throw _invalidCollectionStatus;
+        }
+      }
+      return (
+        enabled: null,
+        authPaused: paused,
+        enabledLookupKeys: count,
+        lastJob: lastJob,
+        keys: const <CollectionKeyStatus>[],
+      );
+    }
+    throw _invalidCollectionStatus;
+  }
+
+  static const _invalidCollectionStatus = ServerHistoryException(
+    'Invalid server auto-fetch status.',
+  );
+
+  DateTime _statusTime(String text) =>
+      DateTime.tryParse(text)?.toLocal() ?? (throw _invalidCollectionStatus);
+
+  CollectionJob? _collectionJob(Object? job) {
+    if (job == null) return null;
+    if (job case {
+      'id': final int id,
+      'outcome': final String outcome,
+      'started_at': final String started,
+      'finished_at': final String? finished,
+      'error': final String? error,
+    }) {
+      return (
+        id: id,
+        outcome: outcome,
+        at: _statusTime(finished ?? started),
+        error: error,
+      );
+    }
+    throw _invalidCollectionStatus;
+  }
+
+  CollectionKeyStatus _collectionKey(Object? key) {
+    if (key case {
+      'key_id': final String id,
+      'last_observed_at': final String? observedAt,
+      'last_poll': final poll,
+    }) {
+      return (
+        keyId: id,
+        lastObservedAt: observedAt == null ? null : _statusTime(observedAt),
+        lastPoll: _collectionPoll(poll),
+      );
+    }
+    throw _invalidCollectionStatus;
+  }
+
+  CollectionPoll? _collectionPoll(Object? poll) {
+    if (poll == null) return null;
+    if (poll case {
+      'job_id': final int jobId,
+      'checked_at': final String checkedAt,
+      'outcome': final String outcome,
+      'inserted': final int inserted,
+      'duplicates': final int duplicates,
+      'invalid': final int invalid,
+      'error': final String? error,
+    }) {
+      return (
+        jobId: jobId,
+        checkedAt: _statusTime(checkedAt),
+        outcome: outcome,
+        inserted: inserted,
+        duplicates: duplicates,
+        invalid: invalid,
+        error: error,
+      );
+    }
+    throw _invalidCollectionStatus;
   }
 
   Future<void> setAutoFetch(

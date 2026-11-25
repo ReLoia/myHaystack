@@ -4,7 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:myhaystack/features/preferences/presentation/widgets/section_title.dart';
 import 'package:myhaystack/shared/domain/entities/tracked_item.dart';
 
+import '../../../../core/services/server_history_service.dart';
+import '../../../../shared/presentation/providers/app_providers.dart';
 import '../../../map/presentation/screens/item_history.dart';
+import '../../../preferences/presentation/viewmodels/preferences_viewmodel.dart';
+import '../widgets/auto_fetch_status.dart';
 import '../viewmodels/item_management_viewmodel.dart';
 
 class EditItemPage extends ConsumerStatefulWidget {
@@ -25,6 +29,7 @@ class _EditItemPageState extends ConsumerState<EditItemPage> {
 
   bool _isSaving = false;
   bool _hasChanges = false;
+  bool _isConfiguringAutoFetch = false;
 
   @override
   void initState() {
@@ -76,6 +81,62 @@ class _EditItemPageState extends ConsumerState<EditItemPage> {
     }
   }
 
+  Future<void> _configureAutoFetch(String backend, bool? knownEnabled) async {
+    final service = ref.read(serverHistoryServiceProvider);
+    setState(() => _isConfiguringAutoFetch = true);
+    try {
+      final enabled =
+          knownEnabled ??
+          await service.isAutoFetchEnabled(backend, widget.item);
+      if (!mounted) return;
+      final action = enabled ? 'Disable auto-fetch' : 'Enable auto-fetch';
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(action),
+          scrollable: true,
+          content: Text(
+            enabled
+                ? 'Stop server collection for ${widget.item.name} and keep its history?'
+                : 'Let $backend collect reports for ${widget.item.name}?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(action),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      await service.setAutoFetch(backend, widget.item, enabled: !enabled);
+      if (!mounted) return;
+      ref.invalidate(
+        collectionStatusProvider((backend: backend, itemId: widget.item.id)),
+      );
+      _showAutoFetchMessage(
+        enabled ? 'Auto-fetch disabled.' : 'Auto-fetch enabled.',
+      );
+    } on ServerHistoryException catch (error) {
+      _showAutoFetchMessage(error.message);
+    } catch (_) {
+      _showAutoFetchMessage('Could not update auto-fetch for this item.');
+    } finally {
+      if (mounted) setState(() => _isConfiguringAutoFetch = false);
+    }
+  }
+
+  void _showAutoFetchMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   void _showColorPicker() {
     Color tempColor = _selectedColor;
 
@@ -116,7 +177,20 @@ class _EditItemPageState extends ConsumerState<EditItemPage> {
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
+    final serverUrl = ref.watch(
+      preferencesViewModelProvider.select((s) => s.serverUrl),
+    );
+    final backend = ServerHistoryService.backendOrigin(serverUrl);
+    final provider = backend == null
+        ? null
+        : collectionStatusProvider((backend: backend, itemId: widget.item.id));
+    final status = provider == null ? null : ref.watch(provider);
+    final enrolled =
+        backend != null &&
+        ref
+            .read(serverHistoryServiceProvider)
+            .isEnrolled(backend, widget.item.id);
+    final editor = PopScope(
       canPop: !_hasChanges || _isSaving,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
@@ -254,6 +328,7 @@ class _EditItemPageState extends ConsumerState<EditItemPage> {
           ],
         ),
         body: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16.0),
           child: Form(
             key: _formKey,
@@ -292,6 +367,38 @@ class _EditItemPageState extends ConsumerState<EditItemPage> {
                   onSaved: (value) => _emoji = value?.trim(),
                 ),
 
+                if (backend != null && status != null) ...[
+                  const SectionTitle(title: 'Collection status'),
+                  if (status.hasError)
+                    Text(
+                      status.hasValue
+                          ? 'Collection status unavailable. The values below are stale.'
+                          : 'Collection status unavailable.',
+                    ),
+                  if (status.error case final ServerHistoryException error)
+                    Text(error.message),
+                  if (status.value case final current?)
+                    AutoFetchStatus(status: current)
+                  else if (status.isLoading)
+                    const Text('Loading collection status…'),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      enrolled ? 'Manage auto-fetch' : 'Enable auto-fetch',
+                    ),
+                    trailing: _isConfiguringAutoFetch
+                        ? const CircularProgressIndicator()
+                        : const Icon(Icons.chevron_right),
+                    onTap: _isConfiguringAutoFetch || status.isLoading
+                        ? null
+                        : () => _configureAutoFetch(
+                            backend,
+                            status.hasError
+                                ? null
+                                : status.value?.enabled ?? false,
+                          ),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 const SectionTitle(title: 'Appearance'),
                 const SizedBox(height: 4),
@@ -316,6 +423,13 @@ class _EditItemPageState extends ConsumerState<EditItemPage> {
           ),
         ),
       ),
+    );
+    if (provider == null) return editor;
+    return RefreshIndicator(
+      onRefresh: () async {
+        await AsyncValue.guard(() => ref.refresh(provider.future));
+      },
+      child: editor,
     );
   }
 }

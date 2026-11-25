@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:myhaystack/core/services/key_storage_service.dart';
 import 'package:myhaystack/core/services/macless_haystack_api_service.dart';
@@ -39,6 +41,23 @@ final serverHistoryServiceProvider = Provider<ServerHistoryService>(
     ref.watch(keyStorageServiceProvider),
   ),
 );
+
+final collectionStatusProvider = FutureProvider.autoDispose
+    .family<ServerAutoFetchStatus, ({String backend, String itemId})>((
+      ref,
+      request,
+    ) {
+      // Keep the last response in memory between visits, and recheck on return.
+      ref.keepAlive();
+      ref.onResume(
+        () => scheduleMicrotask(() {
+          if (ref.mounted) ref.invalidateSelf();
+        }),
+      );
+      return ref
+          .watch(serverHistoryServiceProvider)
+          .getCollectionStatus(request.backend, request.itemId);
+    }, retry: (_, _) => null);
 
 final trackedItemRepositoryProvider = Provider<TrackedItemRepository>((ref) {
   final db = ref.watch(databaseProvider);
