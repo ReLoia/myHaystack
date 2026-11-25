@@ -59,8 +59,8 @@ class MapViewModel extends StreamNotifier<MapState> {
     try {
       final syncUseCase = ref.read(syncLocationsUseCaseProvider);
       syncedCount = await syncUseCase();
-    } catch (e) {
-      Logger.error("Sync error: $e", prefix: "MapViewModel");
+    } catch (_) {
+      Logger.error("Location sync failed", prefix: "MapViewModel");
     } finally {
       if (state.value != null) {
         state = AsyncData(state.value!.copyWith(isSyncing: false));

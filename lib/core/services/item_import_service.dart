@@ -28,8 +28,8 @@ class ItemImportService {
 
         allImportedItems.addAll(parsedItems);
 
-      } catch (e) {
-        debugPrint('Failed to read file ${platformFile.name}: $e');
+      } catch (_) {
+        debugPrint('Failed to read the item import file.');
       }
     }
 
@@ -88,8 +88,8 @@ class ItemImportService {
       }
 
       return items;
-    } catch (e) {
-      debugPrint('Failed to parse JSON: $e');
+    } catch (_) {
+      debugPrint('Failed to parse the item import.');
       return [];
     }
   }

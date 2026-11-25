@@ -82,8 +82,8 @@ class _AppLayoutState extends ConsumerState<AppLayout> {
           (List<SharedFile> value) {
             _handleSharedFiles(value);
           },
-          onError: (err) {
-            debugPrint("getIntentDataStream error: $err");
+          onError: (_) {
+            debugPrint("Could not receive shared items.");
           },
         );
 
@@ -110,8 +110,8 @@ class _AppLayoutState extends ConsumerState<AppLayout> {
                 .read(itemManagementViewModelProvider.notifier)
                 .importJsonContent(content);
           }
-        } catch (e) {
-          debugPrint("Error reading imported JSON file: $e");
+        } catch (_) {
+          debugPrint("Could not import the shared item file.");
         }
       }
     }

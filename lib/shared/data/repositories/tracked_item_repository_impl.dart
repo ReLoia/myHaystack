@@ -171,9 +171,9 @@ class TrackedItemRepositoryImpl implements TrackedItemRepository {
         );
 
         totalSynced += (countAfter! - countBefore!).toInt();
-      } catch (e) {
+      } catch (_) {
         Logger.error(
-          "Skipping item '${item.name}' (ID: ${item.id}) or sync failed: $e",
+          "Skipping item after a report sync failure",
           prefix: "TrackedItemRepository",
         );
         continue;
