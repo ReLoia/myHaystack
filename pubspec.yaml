@@ -12,6 +12,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
 
   cupertino_icons: ^1.0.8
   dynamic_color: ^1.8.1
@@ -50,6 +52,7 @@ dependencies:
   shared_preferences: ^2.5.5
 
   intl: ^0.20.2
+  flutter_timezone: ^5.1.1
   flutter_secure_storage: ^11.0.0
   share_plus: ^13.1.0
 

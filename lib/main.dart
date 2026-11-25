@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_sharing_intent/flutter_sharing_intent.dart';
 import 'package:flutter_sharing_intent/model/sharing_file.dart';
@@ -40,6 +41,12 @@ class MyApp extends ConsumerWidget {
     return DynamicColorBuilder(
       builder: (lightDynamic, darkDynamic) {
         return MaterialApp(
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          localeListResolutionCallback: (locales, _) =>
+              locales
+                  ?.where(GlobalMaterialLocalizations.delegate.isSupported)
+                  .firstOrNull ??
+              const Locale('en'),
           theme: ThemeData(
             colorScheme: lightDynamic ?? _defaultLightColorScheme,
             useMaterial3: true,
@@ -124,8 +131,6 @@ class _AppLayoutState extends ConsumerState<AppLayout> {
       preferencesViewModelProvider.select((s) => s.onboardingCompleted),
     );
 
-    return onboardingCompleted
-        ? const MapPage()
-        : const OnboardingPage();
+    return onboardingCompleted ? const MapPage() : const OnboardingPage();
   }
 }
