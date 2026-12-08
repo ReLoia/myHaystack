@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:myhaystack/shared/domain/entities/location_point.dart';
 
 import '../../../core/services/key_storage_service.dart';
@@ -107,8 +108,10 @@ class TrackedItemRepositoryImpl implements TrackedItemRepository {
           normalizedKey += '=';
         }
 
-        final hashedKey = FindMyCryptoUtils.getHashedAdvKeyFromPrivateKey(
+        final hashedKey = await compute(
+          FindMyCryptoUtils.getHashedAdvKeyFromPrivateKey,
           normalizedKey,
+          debugLabel: 'Prepare tag lookup',
         );
 
         final List<LocationReportModel> results = await apiService
@@ -120,27 +123,12 @@ class TrackedItemRepositoryImpl implements TrackedItemRepository {
               password: _prefs.password,
             );
 
-        final companions = <LocationPointsCompanion>[];
-
-        for (var report in results) {
-          final decrypted = FindMyCryptoUtils.decryptReport(
-            report,
-            normalizedKey,
-          );
-
-          if (decrypted != null) {
-            companions.add(
-              LocationPointsCompanion.insert(
-                trackedItemId: item.id,
-                latitude: decrypted.latitude,
-                longitude: decrypted.longitude,
-                timestamp: decrypted.timestamp,
-                accuracy: Value(decrypted.accuracy),
-                batteryStatus: Value(decrypted.batteryStatus),
-              ),
-            );
-          }
-        }
+        if (results.isEmpty) continue;
+        final companions = await compute(_decryptReports, (
+          key: normalizedKey,
+          itemId: item.id,
+          reports: results,
+        ), debugLabel: 'Decrypt tag locations');
 
         if (companions.isEmpty) continue;
 
@@ -195,4 +183,29 @@ class TrackedItemRepositoryImpl implements TrackedItemRepository {
   ) {
     return _db.getItemLocationPoints(itemId, day);
   }
+}
+
+List<LocationPointsCompanion> _decryptReports(
+  ({String key, String itemId, List<LocationReportModel> reports}) batch,
+) {
+  final companions = <LocationPointsCompanion>[];
+
+  for (var report in batch.reports) {
+    final decrypted = FindMyCryptoUtils.decryptReport(report, batch.key);
+
+    if (decrypted != null) {
+      companions.add(
+        LocationPointsCompanion.insert(
+          trackedItemId: batch.itemId,
+          latitude: decrypted.latitude,
+          longitude: decrypted.longitude,
+          timestamp: decrypted.timestamp,
+          accuracy: Value(decrypted.accuracy),
+          batteryStatus: Value(decrypted.batteryStatus),
+        ),
+      );
+    }
+  }
+
+  return companions;
 }
