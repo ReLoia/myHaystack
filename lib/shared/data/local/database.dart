@@ -48,84 +48,48 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  Stream<List<domain.TrackedItem>> watchItemsWithLatestLocation() {
+  Selectable<domain.TrackedItem> itemsWithLatestLocation() {
     return customSelect(
       '''
-    SELECT 
-      t.id, 
-      t.name, 
-      t.public_key, 
-      t.color, 
+    SELECT
+      t.id,
+      t.name,
+      t.public_key,
+      t.color,
       t.emoji,
       t.order_index,
-      l.latitude, 
-      l.longitude, 
+      l.latitude,
+      l.longitude,
       l.accuracy,
       l.timestamp,
       l.battery_status
     FROM tracked_items t
     LEFT JOIN location_points l ON l.tracked_item_id = t.id
     AND l.timestamp = (
-      SELECT MAX(timestamp) 
-      FROM location_points 
+      SELECT MAX(timestamp)
+      FROM location_points
       WHERE tracked_item_id = t.id
     )
     ORDER BY t.order_index ASC
     ''',
       readsFrom: {trackedItems, locationPoints},
-    ).watch().map((rows) {
-      return rows.map((row) {
-        final lat = row.read<double?>('latitude');
-        final lng = row.read<double?>('longitude');
+    ).map((row) {
+      final lat = row.read<double?>('latitude');
+      final lng = row.read<double?>('longitude');
 
-        return domain.TrackedItem(
-          id: row.read<String>('id'),
-          name: row.read<String>('name'),
-          publicKey: row.read<String>('public_key'),
-          color: row.read<int>('color'),
-          emoji: row.read<String?>('emoji'),
-          orderIndex: row.read<int>('order_index'),
-          currLocation: LatLng(lat ?? 0.0, lng ?? 0.0),
-          accuracy: row.read<int?>('accuracy'),
-          lastSeen: row.read<DateTime?>('timestamp'),
-          batteryStatus: row.read<int?>('battery_status'),
-        );
-      }).toList();
-    });
-  }
-
-  Future<List<domain.TrackedItem>> getAllItemsWithLatestLocation() async {
-    final items = await (select(trackedItems)..orderBy([(t) => OrderingTerm(expression: t.orderIndex)])).get();
-    List<domain.TrackedItem> result = [];
-
-    for (final item in items) {
-      final latestLocation =
-          await (select(locationPoints)
-                ..where((loc) => loc.trackedItemId.equals(item.id))
-                ..orderBy([
-                  (loc) => OrderingTerm(
-                    expression: loc.timestamp,
-                    mode: OrderingMode.desc,
-                  ),
-                ])
-                ..limit(1))
-              .getSingleOrNull();
-
-      result.add(
-        domain.TrackedItem(
-          id: item.id,
-          name: item.name,
-          publicKey: item.publicKey,
-          color: item.color,
-          emoji: item.emoji,
-          orderIndex: item.orderIndex,
-          currLocation: latestLocation != null
-              ? LatLng(latestLocation.latitude, latestLocation.longitude)
-              : const LatLng(0, 0),
-        ),
+      return domain.TrackedItem(
+        id: row.read<String>('id'),
+        name: row.read<String>('name'),
+        publicKey: row.read<String>('public_key'),
+        color: row.read<int>('color'),
+        emoji: row.read<String?>('emoji'),
+        orderIndex: row.read<int>('order_index'),
+        currLocation: LatLng(lat ?? 0.0, lng ?? 0.0),
+        accuracy: row.read<int?>('accuracy'),
+        lastSeen: row.read<DateTime?>('timestamp'),
+        batteryStatus: row.read<int?>('battery_status'),
       );
-    }
-    return result;
+    });
   }
 
   Future<void> deleteItem(String itemId) => transaction(() async {
@@ -133,6 +97,21 @@ class AppDatabase extends _$AppDatabase {
       locationPoints,
     )..where((p) => p.trackedItemId.equals(itemId))).go();
     await (delete(trackedItems)..where((t) => t.id.equals(itemId))).go();
+  });
+
+  Future<int> saveReports(
+    List<LocationPointsCompanion> reports,
+  ) => transaction(() async {
+    // Use the transaction's connection so concurrent syncs can't inflate the count.
+    Future<int> changes() => customSelect(
+      'SELECT total_changes() AS n',
+    ).map((row) => row.read<int>('n')).getSingle();
+
+    final before = await changes();
+    await batch((batch) {
+      batch.insertAll(locationPoints, reports, mode: InsertMode.insertOrIgnore);
+    });
+    return await changes() - before;
   });
 
   Future<List<DateTime>> getItemHistoryDates(String itemId) => customSelect(

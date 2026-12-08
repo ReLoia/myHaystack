@@ -7,7 +7,6 @@ import '../../../core/services/macless_haystack_api_service.dart';
 import '../../../core/services/preferences_service.dart';
 import '../../../core/utils/findmy_crypto_utils.dart';
 import '../../../core/utils/logger.dart';
-import '../../domain/entities/tracked_item.dart' as domain;
 import '../../domain/entities/tracked_item.dart';
 import '../../domain/repositories/tracked_item_repository.dart';
 import '../local/database.dart';
@@ -19,71 +18,49 @@ class TrackedItemRepositoryImpl implements TrackedItemRepository {
   final PreferencesService _prefs;
   final KeyStorageService _keyStorage;
 
-  TrackedItemRepositoryImpl(this._db, this.apiService, this._prefs, this._keyStorage);
+  TrackedItemRepositoryImpl(
+    this._db,
+    this.apiService,
+    this._prefs,
+    this._keyStorage,
+  );
 
   @override
-  Stream<List<TrackedItem>> watchItems() {
-    return _db.watchItemsWithLatestLocation();
-  }
+  Stream<List<TrackedItem>> watchItems() =>
+      _db.itemsWithLatestLocation().watch();
 
   @override
-  Future<List<TrackedItem>> getAllItems() {
-    return _db.getAllItemsWithLatestLocation();
-  }
+  Future<List<TrackedItem>> getAllItems() =>
+      _db.itemsWithLatestLocation().get();
+
+  TrackedItemDbData _row(TrackedItem item) => TrackedItemDbData(
+    id: item.id,
+    name: item.name,
+    publicKey: item.publicKey,
+    color: item.color,
+    emoji: item.emoji,
+    orderIndex: item.orderIndex,
+  );
 
   @override
-  Future<void> addTrackedItem(domain.TrackedItem item) async {
-    await _db
-        .into(_db.trackedItems)
-        .insert(
-          TrackedItemDbData(
-            id: item.id,
-            name: item.name,
-            publicKey: item.publicKey,
-            color: item.color,
-            emoji: item.emoji,
-            orderIndex: item.orderIndex,
-          ),
-          mode: InsertMode.insert,
-        );
-  }
+  Future<void> addTrackedItem(TrackedItem item) =>
+      _db.into(_db.trackedItems).insert(_row(item));
 
   @override
-  Future<void> updateTrackedItem(domain.TrackedItem item) async {
-    await _db
-        .update(_db.trackedItems)
-        .replace(
-          TrackedItemDbData(
-            id: item.id,
-            name: item.name,
-            publicKey: item.publicKey,
-            color: item.color,
-            emoji: item.emoji,
-            orderIndex: item.orderIndex,
-          ),
-        );
-  }
+  Future<void> updateTrackedItem(TrackedItem item) =>
+      _db.update(_db.trackedItems).replace(_row(item));
 
   @override
-  Future<void> reorderTrackedItems(List<domain.TrackedItem> items) async {
-    await _db.transaction(() async {
-      for (int i = 0; i < items.length; i++) {
-        final item = items[i];
-        await _db
-            .update(_db.trackedItems)
-            .replace(
-              TrackedItemDbData(
-                id: item.id,
-                name: item.name,
-                publicKey: item.publicKey,
-                color: item.color,
-                emoji: item.emoji,
-                orderIndex: i,
-              ),
-            );
-      }
-    });
-  }
+  Future<void> reorderTrackedItems(List<TrackedItem> items) =>
+      _db.batch((batch) {
+        for (final (index, item) in items.indexed) {
+          batch.update(
+            _db.trackedItems,
+            TrackedItemsCompanion(orderIndex: Value(index)),
+            where: (t) => t.id.equals(item.id),
+          );
+        }
+      });
 
   @override
   Future<void> deleteTrackedItem(String itemId) => _db.deleteItem(itemId);
@@ -91,80 +68,43 @@ class TrackedItemRepositoryImpl implements TrackedItemRepository {
   @override
   Future<int> syncLocationsWithServer() async {
     final items = await _db.select(_db.trackedItems).get();
-    if (items.isEmpty) return 0;
 
     int totalSynced = 0;
 
-    for (var item in items) {
+    for (final item in items) {
       try {
-        String? privateKey = await _keyStorage.getPrivateKey(item.publicKey);
-        if (privateKey == null) {
-          Logger.error("No private key for item '${item.name}'", prefix: "TrackedItemRepository");
-          continue;
-        }
-
-        String normalizedKey = privateKey;
-        while (normalizedKey.length % 4 != 0) {
-          normalizedKey += '=';
-        }
+        final privateKey = await _keyStorage.getPrivateKey(item.publicKey);
+        if (privateKey == null) continue;
 
         final hashedKey = await compute(
           FindMyCryptoUtils.getHashedAdvKeyFromPrivateKey,
-          normalizedKey,
+          privateKey,
           debugLabel: 'Prepare tag lookup',
         );
 
-        final List<LocationReportModel> results = await apiService
-            .fetchLocationReports(
-              hashedAdvertisementKeys: [hashedKey],
-              daysToFetch: _prefs.daysRetrieval,
-              serverUrl: _prefs.serverUrl,
-              username: _prefs.username,
-              password: _prefs.password,
-            );
+        final results = await apiService.fetchLocationReports(
+          hashedAdvertisementKeys: [hashedKey],
+          daysToFetch: _prefs.daysRetrieval,
+          serverUrl: _prefs.serverUrl,
+          username: _prefs.username,
+          password: _prefs.password,
+        );
 
         if (results.isEmpty) continue;
         final companions = await compute(_decryptReports, (
-          key: normalizedKey,
+          key: privateKey,
           itemId: item.id,
           reports: results,
         ), debugLabel: 'Decrypt tag locations');
 
-        if (companions.isEmpty) continue;
-
-        final countExp = _db.locationPoints.id.count();
-        final countQuery = _db.selectOnly(_db.locationPoints)
-          ..addColumns([countExp])
-          ..where(_db.locationPoints.trackedItemId.equals(item.id));
-
-        final countBefore = await countQuery
-            .map((row) => row.read(countExp))
-            .getSingle();
-
-        await _db.batch((batch) {
-          batch.insertAll(
-            _db.locationPoints,
-            companions,
-            mode: InsertMode.insertOrIgnore,
-          );
-        });
-
-        final countAfter = await countQuery
-            .map((row) => row.read(countExp))
-            .getSingle();
-
-        Logger.info(
-          "The stored location is now $countAfter, before $countBefore",
-          prefix: "TrackedItemRepository",
-        );
-
-        totalSynced += (countAfter! - countBefore!).toInt();
+        if (companions.isNotEmpty) {
+          totalSynced += await _db.saveReports(companions);
+        }
       } catch (_) {
         Logger.error(
           "Skipping item after a report sync failure",
           prefix: "TrackedItemRepository",
         );
-        continue;
       }
     }
 
