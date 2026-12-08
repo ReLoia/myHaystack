@@ -14,15 +14,37 @@ _A remake of Macless Haystack (originally OpenHaystack) Mobile App._
 
 ## What
 
-This application (currently) has the following features:
-
-- enabling auto-fetch per tag and setting quiet hours on a compatible server
-- browsing local and server locations by day on the map
-- importing a key (or multiple keys) from JSON
-- viewing items history
+- Import tags from JSON or add a private key manually.
+- View tags on OpenStreetMap, CARTO or Stadia Maps.
+- Browse saved locations by day. If your server supports history, you can also
+  configure automatic collection and quiet hours in Settings.
 - On Android, select a tag to see its Bluetooth signal. Enable a left-behind
   alert in the tag's settings to get notified when the signal disappears or
   stays weak.
+
+## Android releases
+
+Download `app-release.apk` from [Releases](https://github.com/ReLoia/myHaystack/releases)
+for the universal build. Smaller APKs are available for individual CPU architectures.
+
+Pull requests to `master` run analysis and tests and produce a debug APK in the
+Actions run. Only version tags trigger release signing.
+
+Before the first signed release, configure these [repository secrets](https://github.com/ReLoia/myHaystack/settings/secrets/actions)
+using the keystore that signs your existing installs.
+
+| Secret | Value |
+| --- | --- |
+| `KEYSTORE_BASE64` | Base64-encoded keystore file |
+| `KEYSTORE_PASSWORD` | Keystore password |
+| `KEY_ALIAS` | Signing key alias |
+| `KEY_PASSWORD` | Signing key password |
+
+Update the version and build number in `pubspec.yaml`, then push a matching
+`v*` tag, for example `v2026.4.2`. The [workflow](.github/workflows/build-apk.yaml)
+builds and verifies the four APKs, then attaches them to the GitHub release.
+If the release doesn't exist, the workflow creates it with generated notes.
+Missing signing credentials stop the release.
 
 ## Why
 
