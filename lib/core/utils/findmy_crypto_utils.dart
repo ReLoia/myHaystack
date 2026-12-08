@@ -21,7 +21,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:pointycastle/export.dart';
-import 'package:pointycastle/src/utils.dart' as pc_utils;
 
 import '../../shared/data/models/decrypted_location_model.dart';
 import '../../shared/data/models/location_report_model.dart';
@@ -29,51 +28,36 @@ import '../../shared/data/models/location_report_model.dart';
 class FindMyCryptoUtils {
   static final ECCurve_secp224r1 _curveParams = ECCurve_secp224r1();
 
-  /// Helper: Decodes a Base64 private key into an ECPrivateKey
-  static ECPrivateKey _decodePrivateKey(String privateKeyBase64) =>
-      ECPrivateKey(
-        pc_utils.decodeBigIntWithSign(
-          1,
-          base64Decode(base64.normalize(privateKeyBase64.trim())),
-        ),
-        _curveParams,
+  static BigInt _decodePrivateKey(String encoded) {
+    final bytes = base64Decode(base64.normalize(encoded.trim()));
+    var value = BigInt.zero;
+    for (final byte in bytes) {
+      value = (value << 8) | BigInt.from(byte);
+      if (value >= _curveParams.n) {
+        throw const FormatException('Invalid tag key');
+      }
+    }
+    if (value == BigInt.zero) throw const FormatException('Invalid tag key');
+    return value;
+  }
+
+  static ECPoint _publicKey(String privateKey) =>
+      (_curveParams.G * _decodePrivateKey(privateKey))!;
+
+  static String getHashedPublicKey({required Uint8List publicKeyBytes}) =>
+      base64Encode(SHA256Digest().process(publicKeyBytes));
+
+  // The local key ID uses the full public key. Find My lookups use only X.
+  static String getHashedPublicKeyFromPrivateKey(String privateKeyBase64) =>
+      getHashedPublicKey(
+        publicKeyBytes: _publicKey(privateKeyBase64).getEncoded(false),
       );
 
-  static ECPublicKey _derivePublicKey(ECPrivateKey privateKey) =>
-      ECPublicKey(_curveParams.G * privateKey.d, _curveParams);
-
-  static ECPublicKey _getPublicKeyFromBase64(String privateKeyBase64) =>
-      _derivePublicKey(_decodePrivateKey(privateKeyBase64));
-
-  static String getHashedPublicKey({
-    Uint8List? publicKeyBytes,
-    ECPublicKey? publicKey,
-  }) {
-    final pkBytes = publicKeyBytes ?? publicKey!.Q!.getEncoded(false);
-    return base64Encode(SHA256Digest().process(pkBytes));
-  }
-
-  /// Derives the hex encoded public key from a base64 private key
-  static String getHexPublicKeyFromPrivateKey(String privateKeyBase64) {
-    final pkBytes = _getPublicKeyFromBase64(
-      privateKeyBase64,
-    ).Q!.getEncoded(false);
-    return pkBytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join('');
-  }
-
-  /// Derives the base64 hashed key from a base64 private key
-  static String getHashedPublicKeyFromPrivateKey(String privateKeyBase64) {
-    return getHashedPublicKey(
-      publicKey: _getPublicKeyFromBase64(privateKeyBase64),
-    );
-  }
-
-  /// Derives the base64 hashed advertisement key from a base64 private key
   static String getHashedAdvKeyFromPrivateKey(String privateKeyBase64) =>
       getHashedPublicKey(publicKeyBytes: getAdvertisementKey(privateKeyBase64));
 
   static Uint8List getAdvertisementKey(String privateKeyBase64) =>
-      _getPublicKeyFromBase64(privateKeyBase64).Q!.getEncoded(true).sublist(1);
+      _publicKey(privateKeyBase64).getEncoded(true).sublist(1);
 
   static DecryptedLocationModel? decryptReport(
     LocationReportModel encryptedReport,
@@ -82,6 +66,7 @@ class FindMyCryptoUtils {
     try {
       var payloadData = base64Decode(encryptedReport.payload);
 
+      // Some senders include an extra byte between the timestamp and confidence.
       if (payloadData.length == 89) {
         payloadData = Uint8List.fromList([
           ...payloadData.take(4),
@@ -95,7 +80,6 @@ class FindMyCryptoUtils {
       final encData = payloadData.sublist(62, 72);
       final tag = payloadData.sublist(72, payloadData.length);
 
-      // Extract unencrypted timestamp & confidence safely
       final payloadView = ByteData.sublistView(payloadData);
       final seenTimeStamp = payloadView.getInt32(0, Endian.big);
       final timestamp = DateTime.utc(
@@ -103,28 +87,20 @@ class FindMyCryptoUtils {
       ).add(Duration(seconds: seenTimeStamp)).toLocal();
       final confidence = payloadData.elementAt(4);
 
-      // Derive Keys
       final privateKey = _decodePrivateKey(privateKeyBase64);
-      final decodePoint = _curveParams.curve.decodePoint(ephemeralKeyBytes);
-      final ephemeralPublicKey = ECPublicKey(decodePoint, _curveParams);
-
-      // Perform ECDH & derive symmetric keys
+      final ephemeral = _curveParams.curve.decodePoint(ephemeralKeyBytes);
+      if (ephemeral == null || ephemeral.isInfinity) return null;
+      final shared = (ephemeral * privateKey)!;
       final derivedKey = _kdf(
-        _ecdh(ephemeralPublicKey, privateKey),
+        shared.getEncoded(true).sublist(1),
         ephemeralKeyBytes,
       );
 
-      // Decrypt using AES-GCM (throws if MAC fails)
       final decryptedPayload = _decryptPayload(encData, derivedKey, tag);
-
-      // Decode resulting location payload safely
       final decView = ByteData.sublistView(decryptedPayload);
       final latitude = decView.getInt32(0) / 1e7;
       final longitude = decView.getInt32(4) / 1e7;
       if (latitude.abs() > 90 || longitude.abs() > 180) return null;
-      final status = decView.getUint8(9);
-
-      final batteryStatus = (status >> 6) & 0x03;
 
       return DecryptedLocationModel(
         latitude: latitude,
@@ -132,33 +108,14 @@ class FindMyCryptoUtils {
         timestamp: timestamp,
         confidence: confidence,
         accuracy: decView.getUint8(8),
-        // 0 - FULL, 1 - MEDIUM, 2 - LOW, 3 - CRITICAL
-        batteryStatus: batteryStatus,
+        batteryStatus: decView.getUint8(9) >> 6,
       );
     } catch (_) {
       return null;
     }
   }
 
-  /// Performs ECDH. Optimized to skip heavy string parsing conversions.
-  static Uint8List _ecdh(
-    ECPublicKey ephemeralPublicKey,
-    ECPrivateKey privateKey,
-  ) {
-    final sharedKey = ephemeralPublicKey.Q! * privateKey.d;
-    final xBytes = pc_utils.encodeBigInt(sharedKey!.x!.toBigInteger()!);
-
-    // Ensure exactly 28 bytes (224 bits) via native byte manipulation
-    final result = Uint8List(28);
-    if (xBytes.length > 28) {
-      result.setAll(0, xBytes.skip(xBytes.length - 28));
-    } else {
-      result.setAll(28 - xBytes.length, xBytes);
-    }
-    return result;
-  }
-
-  /// ANSI X.963 key derivation to calculate the actual advertisement key
+  /// ANSI X.963 with one SHA-256 block for the AES key and IV.
   static Uint8List _kdf(Uint8List secret, Uint8List ephemeralKey) {
     final counterBytes = (ByteData(4)..setUint32(0, 1)).buffer.asUint8List();
     final input = Uint8List.fromList([

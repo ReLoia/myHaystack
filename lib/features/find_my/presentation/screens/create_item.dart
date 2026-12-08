@@ -34,12 +34,18 @@ class CreateItemPageState extends ConsumerState<CreateItemPage> {
             .addItem(
               name: _name,
               privateKey: _privateKey,
-              color: _selectedColor.value,
+              color: _selectedColor.toARGB32(),
               emoji: _emoji,
             );
 
         if (mounted) {
           Navigator.of(context).pop();
+        }
+      } on FormatException {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Enter a valid Base64 tag key.')),
+          );
         }
       } catch (e) {
         if (mounted) {
@@ -139,21 +145,18 @@ class CreateItemPageState extends ConsumerState<CreateItemPage> {
 
               TextFormField(
                 enabled: !_isSaving,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
                 decoration: const InputDecoration(
                   labelText: 'Private Key',
                   hintText: 'Enter the key',
                   prefixIcon: Icon(Icons.vpn_key_outlined),
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) {
-                  if (value?.trim().isEmpty == true) {
-                    return 'Please enter the private key';
-                  }
-                  if (value!.trim().length % 4 != 0) {
-                    return 'Private key length must be a multiple of 4';
-                  }
-                  return null;
-                },
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Please enter the private key'
+                    : null,
                 onSaved: (value) => _privateKey = value!.trim(),
               ),
               const SizedBox(height: 16),
@@ -187,7 +190,7 @@ class CreateItemPageState extends ConsumerState<CreateItemPage> {
                     border: Border.all(color: Colors.grey.shade400, width: 2),
                     boxShadow: [
                       BoxShadow(
-                        color: _selectedColor.withOpacity(0.4),
+                        color: _selectedColor.withValues(alpha: 0.4),
                         blurRadius: 8,
                         spreadRadius: 1,
                       ),
