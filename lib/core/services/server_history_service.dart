@@ -421,7 +421,7 @@ class ServerHistoryService {
     if (key == null) {
       throw const ServerHistoryException('This item has no local private key.');
     }
-    return base64.normalize(key);
+    return key;
   }
 
   List<dynamic> _list(Object? response, String field) {
