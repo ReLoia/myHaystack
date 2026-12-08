@@ -2,13 +2,18 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart' show TimeOfDay;
+import 'package:latlong2/latlong.dart';
 
+import '../../shared/data/models/location_report_model.dart';
+import '../../shared/domain/entities/location_point.dart';
 import '../../shared/domain/entities/tracked_item.dart';
 import '../utils/findmy_crypto_utils.dart';
 import 'key_storage_service.dart';
 import 'preferences_service.dart';
 
+typedef ServerHistoryPoint = ({LocationPoint location, DateTime retrievedAt});
 typedef QuietHours = ({TimeOfDay start, TimeOfDay end, String timezone});
 typedef CollectionSettings = ({
   int intervalMinutes,
@@ -325,6 +330,90 @@ class ServerHistoryService {
       },
     );
     await _preferences.setServerTagId(backend, item.id, id);
+  }
+
+  Future<List<ServerHistoryPoint>> fetchReports(
+    String backend,
+    TrackedItem item, {
+    required DateTime start,
+    required DateTime end,
+  }) async {
+    final tagId = _preferences.getServerTagId(backend, item.id);
+    if (tagId == null) {
+      throw const ServerHistoryException('This item has no server enrollment.');
+    }
+    final privateKey = await _privateKey(item);
+    final points = <ServerHistoryPoint>[];
+    final cursors = <String>{};
+    String? cursor;
+    do {
+      final response = await _request(
+        backend,
+        ['tags', tagId, 'reports'],
+        query: {
+          'start': start.toUtc().toIso8601String(),
+          'end': end.toUtc().toIso8601String(),
+          'cursor': ?cursor,
+        },
+      );
+      final rows = _list(response, 'reports');
+      if (rows.isNotEmpty) {
+        points.addAll(
+          await compute(_decryptPage, (
+            rows: rows,
+            privateKey: privateKey,
+            itemId: item.id,
+          ), debugLabel: 'Decrypt history page'),
+        );
+      }
+      final next = (response as Map)['next_cursor'];
+      if (next != null && (next is! String || !cursors.add(next))) {
+        throw const ServerHistoryException('Invalid server history cursor.');
+      }
+      cursor = next as String?;
+    } while (cursor != null && cursor.isNotEmpty);
+
+    points.sort((a, b) => b.location.timestamp.compareTo(a.location.timestamp));
+    return points;
+  }
+
+  static List<ServerHistoryPoint> _decryptPage(
+    ({List<dynamic> rows, String privateKey, String itemId}) page,
+  ) {
+    final lookupId = FindMyCryptoUtils.getHashedAdvKeyFromPrivateKey(
+      page.privateKey,
+    );
+    final points = <ServerHistoryPoint>[];
+    for (final row in page.rows) {
+      if (row is! Map<String, dynamic> ||
+          row['id'] != lookupId ||
+          row['payload'] is! String ||
+          (row['statusCode'] != null && row['statusCode'] is! int) ||
+          row['observed_at'] is! String ||
+          row['retrieved_at'] is! String) {
+        continue;
+      }
+      final observedAt = DateTime.tryParse(row['observed_at'] as String);
+      final retrievedAt = DateTime.tryParse(row['retrieved_at'] as String);
+      if (observedAt == null || retrievedAt == null) continue;
+
+      final decrypted = FindMyCryptoUtils.decryptReport(
+        LocationReportModel.fromJson(row),
+        page.privateKey,
+      );
+      if (decrypted == null) continue;
+      points.add((
+        location: LocationPoint(
+          trackedItemId: page.itemId,
+          location: LatLng(decrypted.latitude, decrypted.longitude),
+          timestamp: observedAt.toLocal(),
+          accuracy: decrypted.accuracy,
+          batteryStatus: decrypted.batteryStatus,
+        ),
+        retrievedAt: retrievedAt.toLocal(),
+      ));
+    }
+    return points;
   }
 
   Future<String> _privateKey(TrackedItem item) async {

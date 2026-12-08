@@ -188,7 +188,15 @@ class TrackedItemRepositoryImpl implements TrackedItemRepository {
   }
 
   @override
-  Future<List<LocationPoint>> getItemLocationHistory(String itemId) {
-    return _db.getItemLocationPoints(itemId);
+  Future<List<DateTime>> getItemHistoryDates(String itemId) {
+    return _db.getItemHistoryDates(itemId);
+  }
+
+  @override
+  Future<List<LocationPoint>> getItemLocationHistory(
+    String itemId,
+    DateTime day,
+  ) {
+    return _db.getItemLocationPoints(itemId, day);
   }
 }

@@ -1,148 +1,234 @@
+import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/material.dart' show DateTimeRange;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../core/services/server_history_service.dart';
 import '../../../../core/utils/time_utils.dart';
 import '../../../../shared/domain/entities/location_point.dart';
+import '../../../../shared/domain/entities/tracked_item.dart';
 import '../../../../shared/presentation/providers/app_providers.dart';
+import '../../../preferences/presentation/viewmodels/preferences_viewmodel.dart';
 import '../../data/models/grouped_location.dart';
-import '../utils/map_math_utils.dart';
 
-final itemHistoryProvider = FutureProvider.autoDispose
-    .family<List<LocationPoint>, String>((ref, itemId) async {
-      final repo = ref.read(trackedItemRepositoryProvider);
-      final history = await repo.getItemLocationHistory(itemId);
-      history.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-      return history;
+final itemHistoryDatesProvider = FutureProvider.autoDispose
+    .family<List<DateTime>, String>(
+      (ref, itemId) =>
+          ref.watch(trackedItemRepositoryProvider).getItemHistoryDates(itemId),
+    );
+
+final itemHistoryDayProvider = FutureProvider.autoDispose
+    .family<List<LocationPoint>, ({String itemId, DateTime day})>(
+      (ref, request) => ref
+          .watch(trackedItemRepositoryProvider)
+          .getItemLocationHistory(request.itemId, request.day),
+    );
+
+final serverHistoryBackendProvider = Provider.autoDispose
+    .family<String?, String>((ref, itemId) {
+      final url = ref.watch(
+        preferencesViewModelProvider.select((state) => state.serverUrl),
+      );
+      final backend = ServerHistoryService.backendOrigin(url);
+      final service = ref.watch(serverHistoryServiceProvider);
+      return backend != null && service.isEnrolled(backend, itemId)
+          ? backend
+          : null;
     });
 
-class SelectedDateNotifier extends Notifier<DateTime?> {
-  SelectedDateNotifier(this.itemId);
+final serverItemHistoryProvider = FutureProvider.autoDispose
+    .family<Map<DateTime, List<LocationPoint>>, TrackedItem>((ref, item) async {
+      final backend = ref.watch(serverHistoryBackendProvider(item.id));
+      if (backend == null) return const {};
 
-  final String itemId;
+      final range = ref.watch(serverHistoryRangeProvider(item.id));
+      final end = range.end;
+      final reports = await ref
+          .watch(serverHistoryServiceProvider)
+          .fetchReports(
+            backend,
+            item,
+            start: range.start,
+            end: DateTime(end.year, end.month, end.day + 1),
+          );
+      return compute(
+        _serverPointsByDay,
+        reports,
+        debugLabel: 'Index history dates',
+      );
+    }, retry: (_, _) => null);
 
-  @override
-  DateTime? build() => null;
-
-  void select(DateTime date) => state = date.dateOnly;
-
-  void shift(int delta, List<DateTime> availableDates) {
-    final current = state ?? availableDates.last;
-    final index = availableDates.indexOf(current) + delta;
-    if (index >= 0 && index < availableDates.length) {
-      state = availableDates[index];
-    }
+Map<DateTime, List<LocationPoint>> _serverPointsByDay(
+  List<ServerHistoryPoint> reports,
+) {
+  final days = <DateTime, List<LocationPoint>>{};
+  for (final report in reports) {
+    final day = report.location.timestamp.toLocal().dateOnly;
+    (days[day] ??= []).add(report.location);
   }
+  return days;
 }
 
-final selectedDateProvider = NotifierProvider.autoDispose
-    .family<SelectedDateNotifier, DateTime?, String>(
-      (arg) => SelectedDateNotifier(arg),
+typedef HistorySelection = ({DateTime? date, DateTimeRange? range});
+
+class HistorySelectionNotifier extends Notifier<HistorySelection> {
+  @override
+  HistorySelection build() => (date: null, range: null);
+
+  void selectDate(DateTime date) =>
+      state = (date: date.dateOnly, range: state.range);
+
+  void selectRange(DateTimeRange range) => state = (date: null, range: range);
+}
+
+final historySelectionProvider = NotifierProvider.autoDispose
+    .family<HistorySelectionNotifier, HistorySelection, String>(
+      (_) => HistorySelectionNotifier(),
     );
+
+final serverHistoryRangeProvider = Provider.autoDispose
+    .family<DateTimeRange, String>((ref, itemId) {
+      final range = ref.watch(
+        historySelectionProvider(itemId).select((selection) => selection.range),
+      );
+      if (range != null) return range;
+
+      final days = ref
+          .watch(
+            preferencesViewModelProvider.select((state) => state.daysRetrieval),
+          )
+          .clamp(1, 7);
+      final today = DateTime.now().dateOnly;
+      return DateTimeRange(
+        start: DateTime(today.year, today.month, today.day - (days - 1)),
+        end: today,
+      );
+    });
 
 const _distanceCalc = Distance();
 const _distanceThresholdMeters = 30.0;
 const _maxGroupTimeMinutes = 30;
 
-List<GroupedLocation> _groupLocations(List<LocationPoint> rawPoints) {
-  if (rawPoints.isEmpty) return [];
-
+List<GroupedLocation> _groupLocations(List<LocationPoint> points) {
   final grouped = <GroupedLocation>[];
-  var currentGroup = <LocationPoint>[rawPoints.first];
-
-  for (var i = 1; i < rawPoints.length; i++) {
-    final point = rawPoints[i];
-    final groupStart = currentGroup.first;
-
-    final distance = _distanceCalc.as(
-      LengthUnit.Meter,
-      groupStart.location,
-      point.location,
-    );
-    final durationMinutes = point.timestamp
-        .difference(groupStart.timestamp)
-        .inMinutes;
-
-    if (distance <= _distanceThresholdMeters &&
-        durationMinutes <= _maxGroupTimeMinutes) {
-      currentGroup.add(point);
-    } else {
-      grouped.add(_createGroup(currentGroup));
-      currentGroup = [point];
+  var start = 0;
+  while (start < points.length) {
+    final first = points[start];
+    var lat = first.location.latitude;
+    var lng = first.location.longitude;
+    var accuracy = first.accuracy;
+    var end = start + 1;
+    while (end < points.length) {
+      final point = points[end];
+      if (point.timestamp.difference(first.timestamp).inMinutes >
+              _maxGroupTimeMinutes ||
+          _distanceCalc.as(LengthUnit.Meter, first.location, point.location) >
+              _distanceThresholdMeters) {
+        break;
+      }
+      lat += point.location.latitude;
+      lng += point.location.longitude;
+      accuracy += point.accuracy;
+      end++;
     }
+    final count = end - start;
+    grouped.add(
+      GroupedLocation(
+        pointCount: count,
+        averageLocation: LatLng(lat / count, lng / count),
+        startTime: first.timestamp,
+        lastPoint: points[end - 1],
+        averageAccuracy: accuracy / count,
+      ),
+    );
+    start = end;
   }
-  grouped.add(_createGroup(currentGroup));
   return grouped;
-}
-
-GroupedLocation _createGroup(List<LocationPoint> points) {
-  double sumLat = 0, sumLng = 0, sumAcc = 0;
-  for (final p in points) {
-    sumLat += p.location.latitude;
-    sumLng += p.location.longitude;
-    sumAcc += p.accuracy ?? 0;
-  }
-  final count = points.length;
-  return GroupedLocation(
-    rawPoints: points,
-    averageLocation: LatLng(sumLat / count, sumLng / count),
-    startTime: points.first.timestamp,
-    endTime: points.last.timestamp,
-    averageAccuracy: sumAcc / count,
-    batteryIcon: points.last.batteryIcon,
-  );
 }
 
 class ItemHistoryViewData {
   final DateTime selectedDate;
   final List<DateTime> availableDates;
   final List<GroupedLocation> groupedLocations;
-  final List<GroupedLocation> timelineItems;
-  final List<LatLng> smoothLinePoints;
+  final List<LatLng> routePoints;
+  final int pointCount;
 
   const ItemHistoryViewData({
     required this.selectedDate,
     required this.availableDates,
-    required this.groupedLocations,
-    required this.timelineItems,
-    required this.smoothLinePoints,
+    this.groupedLocations = const [],
+    this.routePoints = const [],
+    this.pointCount = 0,
   });
-
-  static ItemHistoryViewData empty(DateTime fallbackDate) =>
-      ItemHistoryViewData(
-        selectedDate: fallbackDate,
-        availableDates: const [],
-        groupedLocations: const [],
-        timelineItems: const [],
-        smoothLinePoints: const [],
-      );
 }
 
-final itemHistoryViewDataProvider = Provider.autoDispose
-    .family<AsyncValue<ItemHistoryViewData>, String>((ref, itemId) {
-      final historyAsync = ref.watch(itemHistoryProvider(itemId));
-
-      return historyAsync.whenData((locations) {
-        if (locations.isEmpty)
-          return ItemHistoryViewData.empty(DateTime.now().dateOnly);
-
-        final availableDates =
-            locations.map((l) => l.timestamp.dateOnly).toSet().toList()..sort();
-        final selectedDate =
-            ref.watch(selectedDateProvider(itemId)) ?? availableDates.last;
-
-        final dayLocations = locations
-            .where((l) => l.timestamp.dateOnly == selectedDate)
-            .toList();
-        final grouped = _groupLocations(dayLocations);
-
+final itemHistoryViewDataProvider = FutureProvider.autoDispose
+    .family<ItemHistoryViewData, TrackedItem>((ref, item) {
+      final server = ref.watch(serverItemHistoryProvider(item));
+      final localDates = ref
+          .watch(itemHistoryDatesProvider(item.id))
+          .requireValue;
+      // Show local history while a download is pending or unavailable.
+      final serverDays = localDates.isEmpty && !server.hasError
+          ? server.requireValue
+          : server.asData?.value ?? const <DateTime, List<LocationPoint>>{};
+      final dates = {...localDates, ...serverDays.keys}.toList()..sort();
+      if (dates.isEmpty) {
         return ItemHistoryViewData(
-          selectedDate: selectedDate,
-          availableDates: availableDates,
-          groupedLocations: grouped,
-          timelineItems: grouped.reversed.toList(),
-          smoothLinePoints: MapMathUtils.generateSmoothCurve(
-            grouped.map((g) => g.averageLocation).toList(),
-          ),
+          selectedDate: DateTime.now().dateOnly,
+          availableDates: dates,
         );
-      });
-    });
+      }
+      final selection = ref.watch(historySelectionProvider(item.id));
+      final range = selection.range;
+      final day = dates.contains(selection.date)
+          ? selection.date!
+          : dates.lastWhere(
+              (date) =>
+                  range == null ||
+                  (!date.isBefore(range.start) && !date.isAfter(range.end)),
+              orElse: () => dates.last,
+            );
+      final local = localDates.contains(day)
+          ? ref
+                .watch(itemHistoryDayProvider((itemId: item.id, day: day)))
+                .requireValue
+          : const <LocationPoint>[];
+      return compute(_prepareDay, (
+        day: day,
+        dates: dates,
+        local: local,
+        remote: serverDays[day] ?? const <LocationPoint>[],
+      ), debugLabel: 'Prepare history day');
+    }, retry: (_, _) => null);
+
+ItemHistoryViewData _prepareDay(
+  ({
+    DateTime day,
+    List<DateTime> dates,
+    List<LocationPoint> local,
+    List<LocationPoint> remote,
+  })
+  data,
+) {
+  var points = data.local;
+  if (data.remote.isNotEmpty) {
+    // Local storage records timestamps at second precision.
+    (int, double, double) key(LocationPoint p) => (
+      p.timestamp.millisecondsSinceEpoch ~/ 1000,
+      p.location.latitude,
+      p.location.longitude,
+    );
+    final seen = points.map(key).toSet();
+    points = [...points, ...data.remote.where((point) => seen.add(key(point)))]
+      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+  }
+  final groups = _groupLocations(points);
+  return ItemHistoryViewData(
+    selectedDate: data.day,
+    availableDates: data.dates,
+    groupedLocations: groups,
+    routePoints: [for (final g in groups) g.averageLocation],
+    pointCount: points.length,
+  );
+}

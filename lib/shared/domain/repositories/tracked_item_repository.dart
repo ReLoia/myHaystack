@@ -16,5 +16,10 @@ abstract class TrackedItemRepository {
 
   Future<int> syncLocationsWithServer();
 
-  Future<List<LocationPoint>> getItemLocationHistory(String itemId);
+  Future<List<DateTime>> getItemHistoryDates(String itemId);
+
+  Future<List<LocationPoint>> getItemLocationHistory(
+    String itemId,
+    DateTime day,
+  );
 }

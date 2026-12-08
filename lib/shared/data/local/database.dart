@@ -14,7 +14,7 @@ part 'database.g.dart';
 
 @DriftDatabase(tables: [TrackedItems, LocationPoints])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(_openConnection());
+  AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
   int get schemaVersion => 3;
@@ -116,23 +116,40 @@ class AppDatabase extends _$AppDatabase {
     return result;
   }
 
-  Future<List<LocationPoint>> getItemLocationPoints(String itemId) async {
-    final points = await (select(locationPoints)..where((tbl) => tbl.trackedItemId.equals(itemId))).get();
-    List<LocationPoint> result = [];
+  Future<List<DateTime>> getItemHistoryDates(String itemId) => customSelect(
+    '''
+    SELECT DISTINCT date(timestamp, 'unixepoch', 'localtime') AS day
+    FROM location_points WHERE tracked_item_id = ? ORDER BY day
+    ''',
+    variables: [Variable.withString(itemId)],
+    readsFrom: {locationPoints},
+  ).map((row) => DateTime.parse(row.read<String>('day'))).get();
 
-    for (final point in points) {
-      result.add(
-        LocationPoint(
-          location: LatLng(point.latitude, point.longitude),
-          timestamp: point.timestamp,
-          trackedItemId: point.trackedItemId,
-          accuracy: point.accuracy,
-          batteryStatus: point.batteryStatus
+  Future<List<LocationPoint>> getItemLocationPoints(
+    String itemId,
+    DateTime day,
+  ) {
+    final start = DateTime(day.year, day.month, day.day);
+    final end = DateTime(day.year, day.month, day.day + 1);
+    final query = select(locationPoints)
+      ..where(
+        (p) =>
+            p.trackedItemId.equals(itemId) &
+            p.timestamp.isBiggerOrEqualValue(start) &
+            p.timestamp.isSmallerThanValue(end),
+      )
+      ..orderBy([(p) => OrderingTerm.asc(p.timestamp)]);
+    return query
+        .map(
+          (p) => LocationPoint(
+            location: LatLng(p.latitude, p.longitude),
+            timestamp: p.timestamp,
+            trackedItemId: p.trackedItemId,
+            accuracy: p.accuracy,
+            batteryStatus: p.batteryStatus,
+          ),
         )
-      );
-    }
-
-    return result;
+        .get();
   }
 }
 
