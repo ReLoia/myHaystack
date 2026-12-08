@@ -19,17 +19,9 @@ This application (currently) has the following features:
 - seeing items on a map
 - importing a key (or multiple keys) from JSON
 - viewing items history
-
-### Next
-
-- see if a Tracked Item is nearby and add options to get a notification when the items gets "away
-  from us"
-    - this should be possible to implement, we simpyly need to check every minute or so every BLE
-      device nearby, see if our device is still present in the found device list and if not **PANIC
-      ** (obviously we need to account that OpenHaystack devices don't continuously broadcast but it
-      should still be possible)  
-  [#2](https://github.com/ReLoia/myHaystack/issues/2)
-- see [the issue page](https://github.com/ReLoia/myHaystack/issues/2)
+- On Android, select a tag to see its Bluetooth signal. Enable a left-behind
+  alert in the tag's settings to get notified when the signal disappears or
+  stays weak.
 
 ## Why
 

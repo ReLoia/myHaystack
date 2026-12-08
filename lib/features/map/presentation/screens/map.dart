@@ -13,6 +13,7 @@ import '../viewmodels/map_viewmodel.dart';
 import '../widgets/map_action_button.dart';
 import '../widgets/tag_card.dart';
 import '../widgets/tag_marker.dart';
+import '../widgets/tag_proximity_indicator.dart';
 
 class MapPage extends ConsumerStatefulWidget {
   const MapPage({super.key});
@@ -313,21 +314,27 @@ class _MapPageState extends ConsumerState<MapPage>
                   left: 0,
                   right: 0,
                   height: 190,
-                  child: PageView.builder(
-                    controller: _pageController,
-                    itemCount: items.length,
-                    onPageChanged: _onPageChanged,
-                    itemBuilder: (context, index) {
-                      return TagCard(
-                        item: items[index],
-                        selected: currentIndex == index,
-                        onTap: () {
-                          if (currentIndex != index) {
-                            _pageTo(index);
-                          }
-                        },
-                      );
-                    },
+                  child: TagProximityBuilder(
+                    item: items[currentIndex],
+                    builder: (dot, bar) => PageView.builder(
+                      controller: _pageController,
+                      itemCount: items.length,
+                      onPageChanged: _onPageChanged,
+                      itemBuilder: (context, index) {
+                        final selected = currentIndex == index;
+                        return TagCard(
+                          item: items[index],
+                          selected: selected,
+                          proximityDot: selected ? dot : null,
+                          proximityBar: selected ? bar : null,
+                          onTap: () {
+                            if (!selected) {
+                              _pageTo(index);
+                            }
+                          },
+                        );
+                      },
+                    ),
                   ),
                 ),
             ],
