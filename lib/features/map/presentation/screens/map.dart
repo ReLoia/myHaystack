@@ -27,6 +27,7 @@ class _MapPageState extends ConsumerState<MapPage>
   late final AnimatedMapController _animatedMapController =
       AnimatedMapController(
         vsync: this,
+        cancelPreviousAnimations: true,
         duration: const Duration(milliseconds: 750),
         curve: Curves.easeInOutCubic,
       );
@@ -49,12 +50,10 @@ class _MapPageState extends ConsumerState<MapPage>
   int? _syncResult;
 
   void _onPageChanged(int index) {
-    ref.read(mapViewModelProvider.notifier).updateIndex(index);
-
     final state = ref.read(mapViewModelProvider).value;
-    if (state != null &&
-        state.items.isNotEmpty &&
-        !state.items[index].hasNoData) {
+    if (state == null || index < 0 || index >= state.items.length) return;
+    ref.read(mapViewModelProvider.notifier).updateIndex(index);
+    if (!state.items[index].hasNoData) {
       _animatedMapController.animateTo(
         dest: state.items[index].currLocation,
         zoom: 17.0,
@@ -65,32 +64,27 @@ class _MapPageState extends ConsumerState<MapPage>
   Future<bool> _moveToUser() async {
     if (_isLocating) return false;
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        setState(() {
-          _isLocating = true;
-        });
-        _locationAnimController.repeat(reverse: true);
+    final startCamera = _animatedMapController.mapController.camera;
+    setState(() => _isLocating = true);
+    _locationAnimController.repeat(reverse: true);
+    try {
+      final userPos = await ref.read(locationServiceProvider).getUserLocation();
+      if (userPos == null || !mounted) return false;
+      final camera = _animatedMapController.mapController.camera;
+      if (ModalRoute.isCurrentOf(context) != false &&
+          camera.center == startCamera.center &&
+          camera.zoom == startCamera.zoom) {
+        _animatedMapController.animateTo(dest: userPos, zoom: 15);
       }
-    });
-
-    final locationService = ref.read(locationServiceProvider);
-    final userPos = await locationService.getUserLocation();
-
-    if (userPos != null) {
-      _animatedMapController.animateTo(dest: userPos, zoom: 15.0);
-      await Future.delayed(const Duration(milliseconds: 750));
+      return true;
+    } on Exception {
+      return false;
+    } finally {
+      if (mounted) {
+        _locationAnimController.reset();
+        setState(() => _isLocating = false);
+      }
     }
-
-    if (mounted) {
-      _locationAnimController.stop();
-      _locationAnimController.reset();
-      setState(() {
-        _isLocating = false;
-      });
-    }
-
-    return userPos != null;
   }
 
   Future<void> _syncLocations() async {
@@ -155,8 +149,6 @@ class _MapPageState extends ConsumerState<MapPage>
   @override
   Widget build(BuildContext context) {
     final mapStateAsync = ref.watch(mapViewModelProvider);
-    final userLocationAsync = ref.watch(userLocationProvider);
-    final userPreferences = ref.watch(preferencesViewModelProvider);
     ColorScheme colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
@@ -167,86 +159,62 @@ class _MapPageState extends ConsumerState<MapPage>
           final items = mapState.items;
           final currentIndex = mapState.currentIndex;
 
+          final selectedItem = items.elementAtOrNull(currentIndex);
+          final initialLocation =
+              selectedItem != null && !selectedItem.hasNoData
+              ? selectedItem.currLocation
+              : items
+                    .where((item) => !item.hasNoData)
+                    .firstOrNull
+                    ?.currLocation;
+          final accuracyLayer = CircleLayer(
+            circles: [
+              for (final item in items)
+                if (!item.hasNoData && (item.accuracy ?? 0) > 5)
+                  CircleMarker(
+                    point: item.currLocation,
+                    radius: item.accuracy!.toDouble(),
+                    color: Color(item.color).withValues(alpha: .15),
+                    borderColor: Color(item.color).withValues(alpha: .5),
+                    borderStrokeWidth: 1.5,
+                    useRadiusInMeter: true,
+                  ),
+            ],
+          );
+
           return Stack(
             children: [
               CoreMap(
-                mapController: _animatedMapController.mapController,
-                initialCenter: items.isNotEmpty
-                    ? items[0].currLocation
-                    : const LatLng(50.85045, 4.34878),
+                mapController: _animatedMapController,
+                initialCenter:
+                    initialLocation ?? const LatLng(50.85045, 4.34878),
                 onMapReady: () {
-                  if (userPreferences.autoPanAtStartup) {
+                  if (mounted &&
+                      ref.read(preferencesViewModelProvider).autoPanAtStartup) {
                     _moveToUser();
                   }
                 },
                 layers: [
                   Builder(
-                    builder: (context) {
-                      final camera = MapCamera.of(context);
-                      final currentZoom = camera.zoom;
-
-                      return CircleLayer(
-                        circles: items.map((item) {
-                          final double radiusInMeters = (item.accuracy ?? 0)
-                              .toDouble();
-
-                          final bool shouldShowCircle =
-                              currentZoom > 8 && radiusInMeters > 5;
-
-                          final itemColorScheme = item.getColorScheme(
-                            Theme.of(context).brightness,
-                          );
-
-                          return CircleMarker(
-                            point: item.currLocation,
-                            color: itemColorScheme.primary.withValues(
-                              alpha: 0.15,
-                            ),
-                            borderColor: itemColorScheme.primary.withValues(
-                              alpha: 0.5,
-                            ),
-                            borderStrokeWidth: 1.5,
-                            radius: shouldShowCircle ? radiusInMeters : 0,
-                            useRadiusInMeter: true,
-                          );
-                        }).toList(),
-                      );
-                    },
+                    builder: (context) => MapCamera.of(context).zoom > 8
+                        ? accuracyLayer
+                        : const SizedBox.shrink(),
                   ),
+                  const _UserLocationLayer(),
                   MarkerLayer(
                     markers: [
-                      if (userLocationAsync.value != null)
-                        Marker(
-                          point: userLocationAsync.value!,
-                          width: 24,
-                          height: 24,
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: colorScheme.primary,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 3),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Colors.black26,
-                                  blurRadius: 6,
-                                  offset: Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                       // All the items except the noData ones
                       ...items.indexed
                           .where((record) {
-                        final (index, item) = record;
-                        return !item.hasNoData && index != currentIndex;
-                      })
+                            final (index, item) = record;
+                            return !item.hasNoData && index != currentIndex;
+                          })
                           .map((record) {
-                        final (index, item) = record;
-                        return _buildMarker(item, false, index);
-                      }),
-                      if (items.isNotEmpty)
-                        _buildMarker(items[currentIndex], true, currentIndex),
+                            final (index, item) = record;
+                            return _buildMarker(item, false, index);
+                          }),
+                      if (selectedItem != null && !selectedItem.hasNoData)
+                        _buildMarker(selectedItem, true, currentIndex),
                     ],
                   ),
                 ],
@@ -308,14 +276,14 @@ class _MapPageState extends ConsumerState<MapPage>
               ),
 
               // Bottom list of tags
-              if (items.isNotEmpty)
+              if (selectedItem != null)
                 Positioned(
                   bottom: 24,
                   left: 0,
                   right: 0,
                   height: 190,
                   child: TagProximityBuilder(
-                    item: items[currentIndex],
+                    item: selectedItem,
                     builder: (dot, bar) => PageView.builder(
                       controller: _pageController,
                       itemCount: items.length,
@@ -432,6 +400,39 @@ class _MapPageState extends ConsumerState<MapPage>
       index,
       duration: const Duration(milliseconds: 500),
       curve: Curves.easeInOutCubic,
+    );
+  }
+}
+
+class _UserLocationLayer extends ConsumerWidget {
+  const _UserLocationLayer();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final location = ref.watch(userLocationProvider).value;
+    if (location == null) return const SizedBox.shrink();
+    return MarkerLayer(
+      markers: [
+        Marker(
+          point: location,
+          width: 24,
+          height: 24,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primary,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 3),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black26,
+                  blurRadius: 6,
+                  offset: Offset(0, 2),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

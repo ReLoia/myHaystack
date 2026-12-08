@@ -10,6 +10,8 @@ final userLocationProvider = StreamProvider<LatLng>((ref) {
 });
 
 class LocationService {
+  Future<bool>? _pendingPermissionCheck;
+
   Future<LatLng?> getUserLocation() async {
     final hasPerms = await _handlePermissions();
     if (!hasPerms) return null;
@@ -30,7 +32,11 @@ class LocationService {
     ).map((pos) => LatLng(pos.latitude, pos.longitude));
   }
 
-  Future<bool> _handlePermissions() async {
+  // The live marker and the startup camera can request location together.
+  Future<bool> _handlePermissions() => _pendingPermissionCheck ??=
+      _checkPermissions().whenComplete(() => _pendingPermissionCheck = null);
+
+  Future<bool> _checkPermissions() async {
     bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
     if (!serviceEnabled) return false;
 

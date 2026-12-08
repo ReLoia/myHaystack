@@ -132,7 +132,7 @@ class _ItemHistoryScreenState extends ConsumerState<ItemHistoryScreen>
             }
 
             return CoreMap(
-              mapController: _animatedMapController.mapController,
+              mapController: _animatedMapController,
               initialCenter: points.last,
               layers: [
                 PolylineLayer(

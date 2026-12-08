@@ -107,8 +107,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final bool isConnectionPrefMissing = state.serverUrl.isEmpty;
     final historyBackend = ServerHistoryService.backendOrigin(state.serverUrl);
     final basemapProvider = BasemapProvider.fromStorage(state.basemapProvider);
-    final bool isCartoKeyMissing =
-        basemapProvider.requiresApiKey && state.cartoApiKey.isEmpty;
+    final bool isMapKeyMissing =
+        basemapProvider.requiresApiKey && state.keyFor(basemapProvider).isEmpty;
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -177,14 +177,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   leading: const Icon(Icons.map),
                   title: const Text('Map Provider'),
                   subtitle: Text(
-                    isCartoKeyMissing
+                    isMapKeyMissing
                         ? '${basemapProvider.label} — API key missing'
                         : basemapProvider.label,
                   ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (isCartoKeyMissing) ...[
+                      if (isMapKeyMissing) ...[
                         Icon(
                           Icons.error_outline,
                           color: theme.colorScheme.error,

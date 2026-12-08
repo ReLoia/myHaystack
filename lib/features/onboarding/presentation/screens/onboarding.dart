@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:myhaystack/features/map/data/models/basemap_provider.dart';
 import 'package:myhaystack/features/map/presentation/screens/map.dart';
 import 'package:myhaystack/features/onboarding/presentation/widgets/carto_key_guide.dart';
@@ -17,7 +18,7 @@ class OnboardingPage extends ConsumerStatefulWidget {
 class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   BasemapProvider? _selectedProvider;
   final _apiKeyController = TextEditingController();
-  int _step = 0; // 0 = choose provider, 1 = CARTO API key
+  int _step = 0; // 0 = choose provider, 1 = enter its API key
 
   @override
   void initState() {
@@ -25,10 +26,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     final state = ref.read(preferencesViewModelProvider);
     if (state.basemapProvider.isNotEmpty) {
       _selectedProvider = BasemapProvider.fromStorage(state.basemapProvider);
-      _apiKeyController.text = state.cartoApiKey;
-      if (_selectedProvider!.requiresApiKey) {
-        _step = 1;
-      }
+      _apiKeyController.text = state.keyFor(_selectedProvider!);
     }
   }
 
@@ -39,6 +37,10 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   }
 
   void _onProviderSelected(BasemapProvider provider) {
+    if (provider == _selectedProvider) return;
+    _apiKeyController.text = ref
+        .read(preferencesViewModelProvider)
+        .keyFor(provider);
     setState(() => _selectedProvider = provider);
   }
 
@@ -63,10 +65,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     }
 
     final viewModel = ref.read(preferencesViewModelProvider.notifier);
-    await viewModel.updateBasemapProvider(provider.storageValue);
-    if (provider.requiresApiKey) {
-      await viewModel.updateCartoApiKey(_apiKeyController.text.trim());
-    }
+    await viewModel.updateBasemap(provider, _apiKeyController.text.trim());
     await viewModel.updateOnboardingCompleted(true);
 
     if (!mounted) return;
@@ -113,23 +112,24 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                   Text(
                     _step == 0
                         ? 'Choose your map provider'
-                        : 'CARTO API key',
+                        : '${_selectedProvider!.label} API key',
                     style: theme.textTheme.headlineSmall,
                   ),
                   const SizedBox(height: 8),
                   Text(
                     _step == 0
                         ? 'This determines the basemap shown on your maps. '
-                            'You can change it later in Settings.'
-                        : 'CARTO needs a free API key to serve its map tiles. '
-                            'Paste the key you created, or follow the guide '
-                            'to get one.',
+                              'You can change it later in Settings.'
+                        : 'Enter your ${_selectedProvider!.label} key to load map tiles.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 16),
-                  if (_step == 0) ..._buildProviderChoices(theme) else ..._buildApiKeyStep(theme),
+                  if (_step == 0)
+                    ..._buildProviderChoices(theme)
+                  else
+                    ..._buildApiKeyStep(theme),
                 ],
               ),
             ),
@@ -212,11 +212,12 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     return [
       TextField(
         controller: _apiKeyController,
-        decoration: const InputDecoration(
-          labelText: 'CARTO API key',
-          border: OutlineInputBorder(),
-          helperText: 'Found at carto.com/basemaps/apikey',
+        decoration: InputDecoration(
+          labelText: '${_selectedProvider!.label} API key',
+          border: const OutlineInputBorder(),
         ),
+        autocorrect: false,
+        enableSuggestions: false,
         keyboardType: TextInputType.visiblePassword,
         onChanged: (_) => setState(() {}),
       ),
@@ -224,9 +225,15 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       Align(
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
-          onPressed: _openCartoGuide,
+          onPressed: _selectedProvider == BasemapProvider.carto
+              ? _openCartoGuide
+              : () => launchUrl(
+                  Uri.parse(
+                    'https://docs.stadiamaps.com/authentication/#api-keys',
+                  ),
+                ),
           icon: const Icon(Icons.help_outline, size: 18),
-          label: const Text('How do I get a free API key?'),
+          label: const Text('How do I get an API key?'),
         ),
       ),
     ];
@@ -235,8 +242,9 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   Widget _buildBottomBar(ThemeData theme) {
     final provider = _selectedProvider;
     // At step 0 only a provider selection is needed; the API key is only
-    // required once the user reached the API key step (step 1, CARTO only).
-    final canSave = provider != null &&
+    // required once the user reached the API key step (step 1).
+    final canSave =
+        provider != null &&
         (_step == 0 || _apiKeyController.text.trim().isNotEmpty);
 
     return Padding(
@@ -244,10 +252,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       child: Row(
         children: [
           if (_step == 1)
-            TextButton(
-              onPressed: _onBack,
-              child: const Text('Back'),
-            ),
+            TextButton(onPressed: _onBack, child: const Text('Back')),
           const Spacer(),
           ElevatedButton(
             onPressed: canSave ? _onContinue : null,

@@ -15,6 +15,7 @@ class PreferencesService {
   static const _autoPanAtStartupKey = 'autoPanAtStartup';
   static const _basemapProviderKey = 'basemapProvider';
   static const _cartoApiKeyKey = 'cartoApiKey';
+  static const _stadiaApiKeyKey = 'stadiaApiKey';
   static const _onboardingCompletedKey = 'onboardingCompleted';
 
   String get serverUrl => _prefs.getString(_serverUrlKey) ?? '';
@@ -67,6 +68,11 @@ class PreferencesService {
 
   Future<void> setCartoApiKey(String value) =>
       _prefs.setString(_cartoApiKeyKey, value);
+
+  String get stadiaApiKey => _prefs.getString(_stadiaApiKeyKey) ?? '';
+
+  Future<void> setStadiaApiKey(String value) =>
+      _prefs.setString(_stadiaApiKeyKey, value);
 
   bool get onboardingCompleted =>
       _prefs.getBool(_onboardingCompletedKey) ?? false;

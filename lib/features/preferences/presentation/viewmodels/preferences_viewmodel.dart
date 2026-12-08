@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:myhaystack/core/services/preferences_service.dart';
+import 'package:myhaystack/features/map/data/models/basemap_provider.dart';
 import 'package:myhaystack/shared/presentation/providers/app_providers.dart';
 
 class PreferencesState {
@@ -10,6 +11,7 @@ class PreferencesState {
   final bool autoPanAtStartup;
   final String basemapProvider;
   final String cartoApiKey;
+  final String stadiaApiKey;
   final bool onboardingCompleted;
 
   PreferencesState({
@@ -20,8 +22,15 @@ class PreferencesState {
     required this.autoPanAtStartup,
     required this.basemapProvider,
     required this.cartoApiKey,
+    required this.stadiaApiKey,
     required this.onboardingCompleted,
   });
+
+  String keyFor(BasemapProvider provider) => switch (provider) {
+    BasemapProvider.carto => cartoApiKey,
+    BasemapProvider.stadia => stadiaApiKey,
+    BasemapProvider.openstreetmap => '',
+  };
 
   PreferencesState copyWith({
     String? serverUrl,
@@ -31,6 +40,7 @@ class PreferencesState {
     bool? autoPanAtStartup,
     String? basemapProvider,
     String? cartoApiKey,
+    String? stadiaApiKey,
     bool? onboardingCompleted,
   }) {
     return PreferencesState(
@@ -41,6 +51,7 @@ class PreferencesState {
       autoPanAtStartup: autoPanAtStartup ?? this.autoPanAtStartup,
       basemapProvider: basemapProvider ?? this.basemapProvider,
       cartoApiKey: cartoApiKey ?? this.cartoApiKey,
+      stadiaApiKey: stadiaApiKey ?? this.stadiaApiKey,
       onboardingCompleted: onboardingCompleted ?? this.onboardingCompleted,
     );
   }
@@ -60,6 +71,7 @@ class PreferencesNotifier extends Notifier<PreferencesState> {
       autoPanAtStartup: _prefs.autoPanAtStartup,
       basemapProvider: _prefs.basemapProvider,
       cartoApiKey: _prefs.cartoApiKey,
+      stadiaApiKey: _prefs.stadiaApiKey,
       onboardingCompleted: _prefs.onboardingCompleted,
     );
   }
@@ -89,14 +101,16 @@ class PreferencesNotifier extends Notifier<PreferencesState> {
     state = state.copyWith(autoPanAtStartup: value);
   }
 
-  Future<void> updateBasemapProvider(String value) async {
-    await _prefs.setBasemapProvider(value);
-    state = state.copyWith(basemapProvider: value);
-  }
-
-  Future<void> updateCartoApiKey(String value) async {
-    await _prefs.setCartoApiKey(value);
-    state = state.copyWith(cartoApiKey: value);
+  Future<void> updateBasemap(BasemapProvider provider, String apiKey) async {
+    if (provider == BasemapProvider.carto) await _prefs.setCartoApiKey(apiKey);
+    if (provider == BasemapProvider.stadia)
+      await _prefs.setStadiaApiKey(apiKey);
+    await _prefs.setBasemapProvider(provider.storageValue);
+    state = state.copyWith(
+      basemapProvider: provider.storageValue,
+      cartoApiKey: _prefs.cartoApiKey,
+      stadiaApiKey: _prefs.stadiaApiKey,
+    );
   }
 
   Future<void> updateOnboardingCompleted(bool value) async {
