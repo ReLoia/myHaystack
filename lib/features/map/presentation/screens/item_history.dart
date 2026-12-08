@@ -7,7 +7,6 @@ import 'package:latlong2/latlong.dart';
 import '../../../../core/services/server_history_service.dart';
 import '../../../../core/utils/time_utils.dart';
 import '../../../../shared/domain/entities/tracked_item.dart';
-import '../utils/map_math_utils.dart';
 import '../viewmodels/item_history_viewmodel.dart';
 import '../widgets/core_map.dart';
 import '../widgets/history_bottom_sheet.dart';
@@ -18,10 +17,10 @@ class ItemHistoryScreen extends ConsumerStatefulWidget {
   const ItemHistoryScreen({super.key, required this.item});
 
   @override
-  ConsumerState<ItemHistoryScreen> createState() => _DeviceHistoryScreenState();
+  ConsumerState<ItemHistoryScreen> createState() => _ItemHistoryScreenState();
 }
 
-class _DeviceHistoryScreenState extends ConsumerState<ItemHistoryScreen>
+class _ItemHistoryScreenState extends ConsumerState<ItemHistoryScreen>
     with TickerProviderStateMixin {
   late final AnimatedMapController _animatedMapController =
       AnimatedMapController(
@@ -123,7 +122,7 @@ class _DeviceHistoryScreenState extends ConsumerState<ItemHistoryScreen>
         viewDataAsync.when(
           skipLoadingOnReload: true,
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, __) => const SizedBox.shrink(),
+          error: (_, _) => const SizedBox.shrink(),
           data: (viewData) {
             final points = viewData.routePoints;
             if (points.isEmpty) {
@@ -162,7 +161,7 @@ class _DeviceHistoryScreenState extends ConsumerState<ItemHistoryScreen>
           },
           child: HistoryBottomSheet(
             item: widget.item,
-            onLocationTapped: _handleMapZoomLogic,
+            onLocationTapped: _focusStop,
           ),
         ),
       ],
@@ -185,41 +184,26 @@ class _DeviceHistoryScreenState extends ConsumerState<ItemHistoryScreen>
         .selectRange(range);
   }
 
-  void _handleMapZoomLogic(LatLng targetLocation) {
+  void _focusStop(LatLng targetLocation) {
     _focusedPoint.value = targetLocation;
     final camera = _animatedMapController.mapController.camera;
-    final currentZoom = camera.zoom;
-    final currentCenter = camera.center;
-
-    const distanceCalc = Distance();
-    final distanceToTarget = distanceCalc.as(
+    final distance = const Distance().as(
       LengthUnit.Meter,
-      currentCenter,
+      camera.center,
       targetLocation,
     );
-
-    final double targetZoom;
-    if (distanceToTarget < 20.0) {
-      targetZoom = 17.0;
-    } else {
-      targetZoom = currentZoom >= 19.0 ? currentZoom : 19.0;
-    }
-
-    LatLng destination = targetLocation;
-
-    if (_currentSheetExtent <= 0.6) {
-      final screenHeight = MediaQuery.of(context).size.height;
-      final sheetHeightPixels = screenHeight * _currentSheetExtent;
-      final offsetYPixels = sheetHeightPixels / 2;
-
-      destination = MapMathUtils.offsetLatLngForDrawer(
-        targetLocation,
-        offsetYPixels,
-        targetZoom,
-      );
-    }
-
-    _animatedMapController.animateTo(dest: destination, zoom: targetZoom);
+    final zoom = distance < 20 ? 17.0 : camera.zoom.clamp(19.0, 20.0);
+    // flutter_map now handles the projection for the drawer offset.
+    /* Original projection
+     * Note by reloia:
+     * Done using an LLM (I suck at math)
+     */
+    final sheetHeight = camera.nonRotatedSize.height * _currentSheetExtent;
+    _animatedMapController.animateTo(
+      dest: targetLocation,
+      zoom: zoom,
+      offset: Offset(0, -sheetHeight / 2),
+    );
   }
 
   List<CircleMarker> _buildMapDots(List<LatLng> points, LatLng? focused) {

@@ -65,11 +65,12 @@ class HistoryBottomSheet extends ConsumerWidget {
                 viewData.selectedDate,
               );
 
-              return Column(
-                children: [
-                  SingleChildScrollView(
-                    controller: sheetScrollController,
-                    physics: const AlwaysScrollableScrollPhysics(),
+              final groups = viewData.groupedLocations;
+              return CustomScrollView(
+                controller: sheetScrollController,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverToBoxAdapter(
                     child: Column(
                       children: [
                         _buildDragHandle(theme),
@@ -81,7 +82,7 @@ class HistoryBottomSheet extends ConsumerWidget {
                         ),
                         const Divider(height: 1),
                         _buildDataOverview(
-                          viewData.groupedLocations.length,
+                          groups.length,
                           viewData.pointCount,
                           theme,
                         ),
@@ -89,21 +90,17 @@ class HistoryBottomSheet extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  Expanded(
-                    child: ListView.builder(
-                      padding: EdgeInsets.zero,
-                      itemCount: viewData.groupedLocations.length,
-                      itemBuilder: (context, index) {
-                        final groups = viewData.groupedLocations;
-                        final group = groups[groups.length - 1 - index];
-                        return HistoryTimelineItem(
-                          group: group,
-                          index: index,
-                          totalLength: groups.length,
-                          onTap: () => onLocationTapped(group.averageLocation),
-                        );
-                      },
-                    ),
+                  SliverList.builder(
+                    itemCount: groups.length,
+                    itemBuilder: (context, index) {
+                      final group = groups[groups.length - 1 - index];
+                      return HistoryTimelineItem(
+                        group: group,
+                        index: index,
+                        totalLength: groups.length,
+                        onTap: () => onLocationTapped(group.averageLocation),
+                      );
+                    },
                   ),
                 ],
               );
@@ -175,11 +172,14 @@ class HistoryBottomSheet extends ConsumerWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  viewData.selectedDate.formatDateTitle,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
+                Flexible(
+                  child: Text(
+                    viewData.selectedDate.formatDateTitle,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -212,7 +212,7 @@ class HistoryBottomSheet extends ConsumerWidget {
           const SizedBox(width: 8),
           Flexible(
             child: Text(
-              "$groupedCount Data points (Collapsed from $rawCount)",
+              "$groupedCount ${groupedCount == 1 ? 'stop' : 'stops'} · $rawCount ${rawCount == 1 ? 'report' : 'reports'}",
               style: TextStyle(
                 fontSize: 14,
                 color: theme.colorScheme.onSurfaceVariant,

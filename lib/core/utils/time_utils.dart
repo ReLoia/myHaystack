@@ -21,7 +21,9 @@ extension DateTimeFormatting on DateTime {
     final target = dateOnly;
 
     if (target == today) return "Today";
-    if (target == today.subtract(const Duration(days: 1))) return "Yesterday";
+    if (target == DateTime(today.year, today.month, today.day - 1)) {
+      return "Yesterday";
+    }
 
     return DateFormat('MMM d, yyyy').format(this);
   }

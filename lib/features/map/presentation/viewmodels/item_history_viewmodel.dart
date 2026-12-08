@@ -107,7 +107,7 @@ final serverHistoryRangeProvider = Provider.autoDispose
 
 const _distanceCalc = Distance();
 const _distanceThresholdMeters = 30.0;
-const _maxGroupTimeMinutes = 30;
+const _maxGroupDuration = Duration(minutes: 30);
 
 List<GroupedLocation> _groupLocations(List<LocationPoint> points) {
   final grouped = <GroupedLocation>[];
@@ -120,8 +120,7 @@ List<GroupedLocation> _groupLocations(List<LocationPoint> points) {
     var end = start + 1;
     while (end < points.length) {
       final point = points[end];
-      if (point.timestamp.difference(first.timestamp).inMinutes >
-              _maxGroupTimeMinutes ||
+      if (point.timestamp.difference(first.timestamp) > _maxGroupDuration ||
           _distanceCalc.as(LengthUnit.Meter, first.location, point.location) >
               _distanceThresholdMeters) {
         break;
