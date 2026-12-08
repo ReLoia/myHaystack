@@ -17,20 +17,32 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration {
     return MigrationStrategy(
-      onCreate: (Migrator m) async {
-        await m.createAll();
-      },
+      beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
       onUpgrade: (Migrator m, int from, int to) async {
         if (from < 2) {
           await m.addColumn(trackedItems, trackedItems.orderIndex);
         }
         if (from < 3) {
           await m.alterTable(TableMigration(trackedItems));
+        }
+        if (from < 4) {
+          // Earlier versions read signed coordinates as unsigned 32-bit
+          // integers in units of 1e-7 degrees. Only repair that wrapped range.
+          await customStatement('''
+            UPDATE location_points
+            SET latitude = round(latitude - 429.4967296, 7)
+            WHERE latitude >= 339.4967296 AND latitude < 429.4967296
+          ''');
+          await customStatement('''
+            UPDATE location_points
+            SET longitude = round(longitude - 429.4967296, 7)
+            WHERE longitude >= 249.4967296 AND longitude < 429.4967296
+          ''');
         }
       },
     );
@@ -115,6 +127,13 @@ class AppDatabase extends _$AppDatabase {
     }
     return result;
   }
+
+  Future<void> deleteItem(String itemId) => transaction(() async {
+    await (delete(
+      locationPoints,
+    )..where((p) => p.trackedItemId.equals(itemId))).go();
+    await (delete(trackedItems)..where((t) => t.id.equals(itemId))).go();
+  });
 
   Future<List<DateTime>> getItemHistoryDates(String itemId) => customSelect(
     '''

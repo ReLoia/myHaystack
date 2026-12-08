@@ -85,11 +85,7 @@ class TrackedItemRepositoryImpl implements TrackedItemRepository {
   }
 
   @override
-  Future<void> deleteTrackedItem(String itemId) async {
-    await (_db.delete(
-      _db.trackedItems,
-    )..where((t) => t.id.equals(itemId))).go();
-  }
+  Future<void> deleteTrackedItem(String itemId) => _db.deleteItem(itemId);
 
   @override
   Future<int> syncLocationsWithServer() async {
