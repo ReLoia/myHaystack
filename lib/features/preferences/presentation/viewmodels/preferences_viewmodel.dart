@@ -58,7 +58,7 @@ class PreferencesState {
 }
 
 class PreferencesNotifier extends Notifier<PreferencesState> {
-  late final PreferencesService _prefs;
+  late PreferencesService _prefs;
 
   @override
   PreferencesState build() {
@@ -78,7 +78,7 @@ class PreferencesNotifier extends Notifier<PreferencesState> {
 
   Future<void> updateServerUrl(String value) async {
     await _prefs.setServerUrl(value);
-    state = state.copyWith(serverUrl: value);
+    state = state.copyWith(serverUrl: _prefs.serverUrl);
   }
 
   Future<void> updateUsername(String value) async {
@@ -93,7 +93,7 @@ class PreferencesNotifier extends Notifier<PreferencesState> {
 
   Future<void> updateDaysRetrieval(int value) async {
     await _prefs.setDaysRetrieval(value);
-    state = state.copyWith(daysRetrieval: value);
+    state = state.copyWith(daysRetrieval: _prefs.daysRetrieval);
   }
 
   Future<void> updateAutoPanAtStartup(bool value) async {
@@ -102,9 +102,14 @@ class PreferencesNotifier extends Notifier<PreferencesState> {
   }
 
   Future<void> updateBasemap(BasemapProvider provider, String apiKey) async {
-    if (provider == BasemapProvider.carto) await _prefs.setCartoApiKey(apiKey);
-    if (provider == BasemapProvider.stadia)
-      await _prefs.setStadiaApiKey(apiKey);
+    switch (provider) {
+      case BasemapProvider.carto:
+        await _prefs.setCartoApiKey(apiKey);
+      case BasemapProvider.stadia:
+        await _prefs.setStadiaApiKey(apiKey);
+      case BasemapProvider.openstreetmap:
+        break;
+    }
     await _prefs.setBasemapProvider(provider.storageValue);
     state = state.copyWith(
       basemapProvider: provider.storageValue,

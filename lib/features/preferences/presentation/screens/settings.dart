@@ -37,18 +37,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     super.dispose();
   }
 
-  void _openConnectionModal(
-    BuildContext context,
-    dynamic state,
-    dynamic viewModel,
-  ) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const ConnectionModal(),
-    );
-  }
-
   Future<void> _editHistoryToken(String backend) async {
     final keys = ref.read(keyStorageServiceProvider);
     try {
@@ -123,7 +111,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ListTile(
                   leading: const Icon(Icons.devices),
                   title: const Text('Manage your Items'),
-                  subtitle: const Text('CRUD your Items'),
+                  subtitle: const Text('Add, edit or remove tags'),
                   onTap: () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
@@ -153,7 +141,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       const Icon(Icons.chevron_right),
                     ],
                   ),
-                  onTap: () => _openConnectionModal(context, state, viewModel),
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    barrierDismissible: false,
+                    builder: (_) => const ConnectionModal(),
+                  ),
                 ),
                 ListTile(
                   leading: const Icon(Icons.key),
@@ -215,24 +207,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   child: TextField(
                     controller: _daysController,
                     decoration: const InputDecoration(
-                      labelText: 'Days Retrieval (Max 7)',
+                      labelText: 'Days to retrieve (1–7)',
                       border: OutlineInputBorder(),
                     ),
                     keyboardType: TextInputType.number,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                     onChanged: (value) {
-                      int? parsed = int.tryParse(value);
-                      if (parsed != null) {
-                        if (parsed > 7) {
-                          parsed = 7;
-                          _daysController.text = '7';
-                          _daysController.selection =
-                              TextSelection.fromPosition(
-                                const TextPosition(offset: 1),
-                              );
-                        }
-                        viewModel.updateDaysRetrieval(parsed);
-                      }
+                      final parsed = int.tryParse(value);
+                      if (parsed == null) return;
+                      final days = parsed.clamp(1, 7);
+                      if (days != parsed) _daysController.text = '$days';
+                      viewModel.updateDaysRetrieval(days);
                     },
                   ),
                 ),

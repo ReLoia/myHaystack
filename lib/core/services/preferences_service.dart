@@ -49,10 +49,10 @@ class PreferencesService {
   Future<void> setPassword(String value) =>
       _prefs.setString(_passwordKey, value);
 
-  int get daysRetrieval => _prefs.getInt(_daysRetrievalKey) ?? 7;
+  int get daysRetrieval => (_prefs.getInt(_daysRetrievalKey) ?? 7).clamp(1, 7);
 
   Future<void> setDaysRetrieval(int value) =>
-      _prefs.setInt(_daysRetrievalKey, value);
+      _prefs.setInt(_daysRetrievalKey, value.clamp(1, 7));
 
   bool get autoPanAtStartup => _prefs.getBool(_autoPanAtStartupKey) ?? true;
 
