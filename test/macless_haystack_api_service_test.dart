@@ -10,17 +10,21 @@ void main() {
       const lookupId = 'hashed-lookup-id';
       final dio = Dio();
       var banner = ' Macless Haystack 2026.4\n';
+      var checkingConnection = false;
       dio.interceptors.add(
         InterceptorsWrapper(
           onRequest: (request, handler) {
             expect(request.uri.toString(), url);
-            expect(request.headers['Authorization'], 'Basic dXNlcjpwYXNz');
+            expect(
+              request.headers['Authorization'],
+              checkingConnection ? isNull : 'Basic dXNlcjpwYXNz',
+            );
             if (request.method == 'GET') {
               expect(request.responseType, ResponseType.plain);
             } else {
               expect(request.method, 'POST');
               expect(request.data, {
-                'ids': [lookupId],
+                'ids': checkingConnection ? [] : [lookupId],
                 'days': 1,
               });
             }
@@ -53,6 +57,8 @@ void main() {
         ),
         isEmpty,
       );
+      checkingConnection = true;
+      expect(await legacy.checkConnection(serverUrl: url), isTrue);
     },
   );
 }

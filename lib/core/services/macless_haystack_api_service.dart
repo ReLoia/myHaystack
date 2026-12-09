@@ -1,9 +1,6 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:dio/io.dart';
-import 'package:flutter/foundation.dart';
 
 import '../../shared/data/models/location_report_model.dart';
 import '../utils/logger.dart';
@@ -11,18 +8,16 @@ import '../utils/logger.dart';
 class MaclessHaystackApiService {
   final Dio _dio;
 
-  MaclessHaystackApiService({Dio? dio}) : _dio = dio ?? Dio() {
-    if (dio == null && kDebugMode) {
-      _dio.httpClientAdapter = IOHttpClientAdapter(
-        createHttpClient: () {
-          final client = HttpClient();
-          client.badCertificateCallback =
-              (X509Certificate cert, String host, int port) => true;
-          return client;
-        },
-      );
-    }
-  }
+  MaclessHaystackApiService({Dio? dio})
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              connectTimeout: const Duration(seconds: 15),
+              sendTimeout: const Duration(seconds: 15),
+              receiveTimeout: const Duration(seconds: 30),
+            ),
+          );
 
   Map<String, String> _legacyHeaders(String? username, String? password) => {
     'Content-Type': 'application/json',
@@ -83,8 +78,6 @@ class MaclessHaystackApiService {
         throw Exception("Server found, but endpoint is incorrect (404).");
       }
       throw Exception("Network error: ${e.message}");
-    } catch (e) {
-      throw Exception("Unexpected error: $e");
     }
   }
 
