@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:myhaystack/features/map/data/models/basemap_provider.dart';
-import 'package:myhaystack/features/map/presentation/screens/map.dart';
 import 'package:myhaystack/features/onboarding/presentation/widgets/carto_key_guide.dart';
 import 'package:myhaystack/features/preferences/presentation/viewmodels/preferences_viewmodel.dart';
 
@@ -66,15 +65,10 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
     final viewModel = ref.read(preferencesViewModelProvider.notifier);
     await viewModel.updateBasemap(provider, _apiKeyController.text.trim());
-    await viewModel.updateOnboardingCompleted(true);
-
-    if (!mounted) return;
     if (widget.isFirstLaunch) {
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const MapPage()),
-        (route) => false,
-      );
-    } else {
+      // AppLayout switches to the map and keeps its share listener alive.
+      await viewModel.updateOnboardingCompleted(true);
+    } else if (mounted) {
       Navigator.of(context).pop();
     }
   }

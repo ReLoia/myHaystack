@@ -22,12 +22,14 @@ void main() async {
   runApp(
     ProviderScope(
       overrides: [sharedPreferencesProvider.overrideWithValue(sharedPrefs)],
-      child: MyApp(),
+      child: const MyApp(),
     ),
   );
 }
 
-class MyApp extends ConsumerWidget {
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
   static final _defaultLightColorScheme = ColorScheme.fromSeed(
     seedColor: Colors.deepOrangeAccent,
   );
@@ -37,7 +39,7 @@ class MyApp extends ConsumerWidget {
   );
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return DynamicColorBuilder(
       builder: (lightDynamic, darkDynamic) {
         return MaterialApp(
@@ -105,6 +107,7 @@ class _AppLayoutState extends ConsumerState<AppLayout> {
           final file = File(filePath);
           if (await file.exists()) {
             final content = await file.readAsString();
+            if (!mounted) return;
 
             await ref
                 .read(itemManagementViewModelProvider.notifier)
