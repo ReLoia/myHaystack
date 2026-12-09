@@ -39,7 +39,6 @@ class _MapPageState extends ConsumerState<MapPage>
     duration: const Duration(milliseconds: 600),
   );
 
-  // This fixes a weird bug with the AnimationController making the app crash. idk why
   late final AnimationController _refreshAnimController = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1000),
@@ -90,50 +89,27 @@ class _MapPageState extends ConsumerState<MapPage>
   Future<void> _syncLocations() async {
     if (_isSyncing) return;
 
-    setState(() {
-      _isSyncing = true;
-      _syncResult = null;
-    });
-
+    setState(() => _isSyncing = true);
     _refreshAnimController.repeat();
-
-    final newItemsCount = await ref
-        .read(mapViewModelProvider.notifier)
-        .syncLocations();
-
+    final count = await ref.read(mapViewModelProvider.notifier).syncLocations();
     if (!mounted) return;
-
-    _refreshAnimController.stop();
     _refreshAnimController.reset();
-
-    if (newItemsCount > 0) {
-      setState(() {
-        _syncResult = newItemsCount;
-      });
-
-      await Future.delayed(const Duration(seconds: 2));
+    if (count > 0) {
+      setState(() => _syncResult = count);
+      await Future<void>.delayed(const Duration(seconds: 2));
     }
-
-    if (mounted) {
-      setState(() {
-        _syncResult = null;
-        _isSyncing = false;
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      _syncResult = null;
+      _isSyncing = false;
+    });
   }
 
   @override
   void initState() {
     super.initState();
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final hasRun = ref.read(initialSyncProvider);
-
-      if (!hasRun) {
-        ref.read(initialSyncProvider.notifier).markAsRun();
-
-        _syncLocations();
-      }
+      if (mounted) _syncLocations();
     });
   }
 
@@ -149,7 +125,6 @@ class _MapPageState extends ConsumerState<MapPage>
   @override
   Widget build(BuildContext context) {
     final mapStateAsync = ref.watch(mapViewModelProvider);
-    ColorScheme colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       body: mapStateAsync.when(
@@ -203,16 +178,9 @@ class _MapPageState extends ConsumerState<MapPage>
                   const _UserLocationLayer(),
                   MarkerLayer(
                     markers: [
-                      // All the items except the noData ones
-                      ...items.indexed
-                          .where((record) {
-                            final (index, item) = record;
-                            return !item.hasNoData && index != currentIndex;
-                          })
-                          .map((record) {
-                            final (index, item) = record;
-                            return _buildMarker(item, false, index);
-                          }),
+                      for (final (index, item) in items.indexed)
+                        if (!item.hasNoData && index != currentIndex)
+                          _buildMarker(item, false, index),
                       if (selectedItem != null && !selectedItem.hasNoData)
                         _buildMarker(selectedItem, true, currentIndex),
                     ],
@@ -220,7 +188,6 @@ class _MapPageState extends ConsumerState<MapPage>
                 ],
               ),
 
-              // Top Icons
               Positioned(
                 top: MediaQuery.of(context).padding.top + 16,
                 left: 16,
@@ -233,7 +200,8 @@ class _MapPageState extends ConsumerState<MapPage>
                       spacing: 8,
                       children: [
                         MapActionButton(
-                          icon: Icons.settings,
+                          icon: const Icon(Icons.settings),
+                          tooltip: 'Settings',
                           onPressed: () {
                             Navigator.push(
                               context,
@@ -244,16 +212,14 @@ class _MapPageState extends ConsumerState<MapPage>
                           },
                         ),
                         ScaleTransition(
-                          scale: Tween<double>(begin: 1.0, end: 1.15).animate(
-                            CurvedAnimation(
-                              parent: _locationAnimController,
-                              curve: Curves.easeInOut,
-                            ),
-                          ),
+                          scale: _locationAnimController
+                              .drive(CurveTween(curve: Curves.easeInOut))
+                              .drive(Tween<double>(begin: 1.0, end: 1.15)),
                           child: MapActionButton(
-                            icon: Icons.my_location,
+                            icon: const Icon(Icons.my_location),
+                            tooltip: 'My location',
                             onPressed: () async {
-                              if (!await _moveToUser()) {
+                              if (!_isLocating && !await _moveToUser()) {
                                 if (context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     const SnackBar(
@@ -268,14 +234,29 @@ class _MapPageState extends ConsumerState<MapPage>
                             size: 38,
                           ),
                         ),
-                        _buildAnimatedRefreshButton(colorScheme),
+                        MapActionButton(
+                          tooltip: 'Refresh locations',
+                          size: 38,
+                          onPressed: _isSyncing ? null : _syncLocations,
+                          icon: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 300),
+                            child: _syncResult == null
+                                ? RotationTransition(
+                                    turns: _refreshAnimController,
+                                    child: const Icon(Icons.refresh, size: 22),
+                                  )
+                                : FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text('+$_syncResult'),
+                                  ),
+                          ),
+                        ),
                       ],
                     ),
                   ],
                 ),
               ),
 
-              // Bottom list of tags
               if (selectedItem != null)
                 Positioned(
                   bottom: 24,
@@ -309,71 +290,6 @@ class _MapPageState extends ConsumerState<MapPage>
           );
         },
       ),
-    );
-  }
-
-  Widget _buildAnimatedRefreshButton(ColorScheme colorScheme) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 300),
-      transitionBuilder: (child, animation) =>
-          ScaleTransition(scale: animation, child: child),
-      child: _syncResult != null
-          ? Container(
-              key: const ValueKey('text'),
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: colorScheme.surface.withValues(alpha: 0.9),
-                shape: BoxShape.circle,
-                boxShadow: const [
-                  BoxShadow(
-                    color: Colors.black26,
-                    blurRadius: 4,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Center(
-                child: Text(
-                  '+$_syncResult',
-                  style: TextStyle(
-                    color: colorScheme.primary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-              ),
-            )
-          : Container(
-              key: const ValueKey('icon'),
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: colorScheme.surface.withValues(alpha: 0.9),
-                shape: BoxShape.circle,
-                boxShadow: const [
-                  BoxShadow(
-                    color: Colors.black26,
-                    blurRadius: 4,
-                    offset: Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Material(
-                color: Colors.transparent,
-                shape: const CircleBorder(),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: _isSyncing ? null : _syncLocations,
-                  child: Center(
-                    child: RotationTransition(
-                      turns: _refreshAnimController,
-                      child: const Icon(Icons.refresh, size: 22),
-                    ),
-                  ),
-                ),
-              ),
-            ),
     );
   }
 
@@ -436,16 +352,3 @@ class _UserLocationLayer extends ConsumerWidget {
     );
   }
 }
-
-class InitialSyncNotifier extends Notifier<bool> {
-  @override
-  bool build() => false;
-
-  void markAsRun() {
-    state = true;
-  }
-}
-
-final initialSyncProvider = NotifierProvider<InitialSyncNotifier, bool>(() {
-  return InitialSyncNotifier();
-});

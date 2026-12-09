@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 
 class MapActionButton extends StatelessWidget {
-  final VoidCallback onPressed;
-  final IconData icon;
+  final VoidCallback? onPressed;
+  final Widget icon;
+  final String tooltip;
   final double size;
 
   const MapActionButton({
     super.key,
     required this.onPressed,
     required this.icon,
+    required this.tooltip,
     this.size = 48.0,
   });
 
@@ -31,11 +33,10 @@ class MapActionButton extends StatelessWidget {
         ],
       ),
       child: IconButton(
-        icon: Icon(
-          icon,
-          size: size * 0.5,
-          color: Theme.of(context).colorScheme.onSurface,
-        ),
+        icon: icon,
+        tooltip: tooltip,
+        iconSize: size * 0.5,
+        color: Theme.of(context).colorScheme.onSurface,
         onPressed: onPressed,
         padding: EdgeInsets.zero,
         constraints: const BoxConstraints(),

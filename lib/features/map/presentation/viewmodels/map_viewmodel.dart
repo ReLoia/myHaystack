@@ -5,76 +5,43 @@ import '../../../../shared/domain/entities/tracked_item.dart';
 import '../../../../shared/presentation/providers/app_providers.dart';
 
 class MapState {
+  const MapState({required this.items, required this.currentIndex});
+
   final List<TrackedItem> items;
   final int currentIndex;
-  final bool isSyncing;
-
-  MapState({
-    required this.items,
-    this.currentIndex = 0,
-    this.isSyncing = false,
-  });
-
-  MapState copyWith({
-    List<TrackedItem>? items,
-    int? currentIndex,
-    bool? isSyncing,
-  }) {
-    return MapState(
-      items: items ?? this.items,
-      currentIndex: currentIndex ?? this.currentIndex,
-      isSyncing: isSyncing ?? this.isSyncing,
-    );
-  }
 }
 
 class MapViewModel extends StreamNotifier<MapState> {
   @override
   Stream<MapState> build() {
     final repo = ref.watch(trackedItemRepositoryProvider);
-
-    return repo.watchItems().map((dbItems) {
-      final currentIdx = state.value?.currentIndex ?? 0;
-      final isSyncing = state.value?.isSyncing ?? false;
-
-      final safeIdx = currentIdx >= dbItems.length && dbItems.isNotEmpty
-          ? dbItems.length - 1
-          : currentIdx;
-
+    return repo.watchItems().map((items) {
+      final index = state.value?.currentIndex ?? 0;
       return MapState(
-        items: dbItems,
-        currentIndex: safeIdx,
-        isSyncing: isSyncing,
+        items: items,
+        currentIndex: items.isEmpty ? 0 : index.clamp(0, items.length - 1),
       );
     });
   }
 
   Future<int> syncLocations() async {
-    if (state.value != null) {
-      state = AsyncData(state.value!.copyWith(isSyncing: true));
-    }
-
-    int syncedCount = 0;
-
     try {
-      final syncUseCase = ref.read(syncLocationsUseCaseProvider);
-      syncedCount = await syncUseCase();
+      return await ref.read(syncLocationsUseCaseProvider)();
     } catch (_) {
-      Logger.error("Location sync failed", prefix: "MapViewModel");
-    } finally {
-      if (state.value != null) {
-        state = AsyncData(state.value!.copyWith(isSyncing: false));
-      }
+      Logger.error('Location sync failed', prefix: 'MapViewModel');
+      return 0;
     }
-
-    return syncedCount;
   }
 
   void updateIndex(int index) {
-    final currentState = state.value;
-    if (currentState != null && currentState.currentIndex != index) {
-      state = AsyncData(currentState.copyWith(currentIndex: index));
+    final current = state.value;
+    if (current == null ||
+        current.currentIndex == index ||
+        index < 0 ||
+        index >= current.items.length) {
+      return;
     }
+    state = AsyncData(MapState(items: current.items, currentIndex: index));
   }
 }
 
