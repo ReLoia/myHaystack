@@ -8,89 +8,67 @@ import '../../shared/domain/entities/imported_item.dart';
 
 class ItemImportService {
   Future<List<ImportedItem>> pickAndParseJson() async {
-    List<PlatformFile>? result = await FilePicker.pickFiles(
+    final files = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['json'],
     );
-
-    if (result.isEmpty) return [];
-
-    final List<ImportedItem> allImportedItems = [];
-
-    for (final platformFile in result) {
-      if (platformFile.path == null) continue;
-
+    final items = <ImportedItem>[];
+    for (final file in files) {
       try {
-        final file = File(platformFile.path!);
-        final String content = await file.readAsString();
-
-        final List<ImportedItem> parsedItems = parseJsonContent(content);
-
-        allImportedItems.addAll(parsedItems);
-
-      } catch (_) {
+        items.addAll(parseJsonContent(utf8.decode(await file.readAsBytes())));
+      } on IOException {
         debugPrint('Failed to read the item import file.');
+      } on FormatException {
+        debugPrint('Failed to decode the item import file.');
       }
     }
-
-    return allImportedItems;
+    return items;
   }
 
   List<ImportedItem> parseJsonContent(String content) {
+    final Object? decoded;
     try {
-      final dynamic decoded = jsonDecode(content);
-
-      final List<dynamic> jsonData;
-      if (decoded is List) {
-        jsonData = decoded;
-      } else if (decoded is Map<String, dynamic>) {
-        if (decoded.containsKey('items') && decoded['items'] is List) {
-          jsonData = decoded['items'] as List<dynamic>;
-        } else {
-          jsonData = [decoded];
-        }
-      } else {
-        return [];
-      }
-
-      final List<ImportedItem> items = [];
-
-      for (final item in jsonData) {
-        if (item is! Map<String, dynamic>) continue;
-
-        final privateKey = item['privateKey'];
-        if (privateKey == null || privateKey is! String || privateKey.isEmpty) {
-          continue;
-        }
-
-        final List<dynamic> comps = item['colorComponents'] is List
-            ? item['colorComponents']
-            : [0, 0, 0, 1];
-
-        Color color = Colors.blue;
-        try {
-          color = Color.fromARGB(
-            ((comps.length > 3 ? comps[3] as num : 1) * 255).round(), // A
-            ((comps.isNotEmpty ? comps[0] as num : 0) * 255).round(), // R
-            ((comps.length > 1 ? comps[1] as num : 0) * 255).round(), // G
-            ((comps.length > 2 ? comps[2] as num : 1) * 255).round(), // B
-          );
-        } catch (_) {}
-
-        items.add(
-          ImportedItem(
-            name: item['name']?.toString() ?? 'Imported Item',
-            privateKey: privateKey,
-            color: color.toARGB32(),
-            emoji: item['emoji']?.toString(),
-          ),
-        );
-      }
-
-      return items;
-    } catch (_) {
+      decoded = jsonDecode(content);
+    } on FormatException {
       debugPrint('Failed to parse the item import.');
       return [];
     }
+    final rows = switch (decoded) {
+      {'items': final List items} => items,
+      final List items => items,
+      _ => [decoded],
+    };
+
+    return [
+      for (final row in rows)
+        if (row case {
+          'privateKey': final String key,
+        } when key.trim().isNotEmpty)
+          ImportedItem(
+            name: row['name']?.toString() ?? 'Imported Item',
+            privateKey: key.trim(),
+            color: _color(row['colorComponents']).toARGB32(),
+            emoji: row['emoji']?.toString(),
+          ),
+    ];
+  }
+
+  Color _color(Object? components) {
+    if (components case [
+      final num r,
+      final num g,
+      final num b,
+      ...final rest,
+    ]) {
+      final alpha = rest.firstOrNull;
+      int channel(num value) => (value.clamp(0, 1) * 255).round();
+      return Color.fromARGB(
+        channel(alpha is num ? alpha : 1),
+        channel(r),
+        channel(g),
+        channel(b),
+      );
+    }
+    return Colors.blue;
   }
 }

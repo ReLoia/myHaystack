@@ -1,95 +1,68 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
-import '../../../../shared/domain/entities/tracked_item.dart';
+import '../../shared/domain/entities/tracked_item.dart';
+import 'key_storage_service.dart';
 
 class ItemExportService {
-  final Ref _ref;
+  ItemExportService(this._keys);
 
-  ItemExportService(this._ref);
+  final KeyStorageService _keys;
+  static const _allItemsFile = 'myhaystack_items.json';
 
-  Future<Map<String, dynamic>> _itemToMap(TrackedItem item) async {
-    final color = Color(item.color);
-    final privateKey = await item.getPrivateKey(_ref);
-
-    return {
-      "id": item.id,
-      "colorComponents": [color.r, color.g, color.b, color.a],
-      "name": item.name,
-      "privateKey": privateKey ?? '',
-      "icon": "tortoise.fill",
-      "isActive": true,
-      "additionalKeys": [],
-    };
+  String _filename(List<TrackedItem> items) {
+    if (items.length != 1) return _allItemsFile;
+    final item = items.single;
+    final name = item.name.replaceAll(RegExp(r'[/\\\x00-\x1f]'), '_');
+    return '${name}_export.json';
   }
 
-  Future<bool> _saveToFile(dynamic data, String defaultFileName) async {
-    const encoder = JsonEncoder.withIndent('  ');
-    final String jsonString = encoder.convert(data);
-    final Uint8List fileBytes = Uint8List.fromList(utf8.encode(jsonString));
-
-    Uri? outputFile = await FilePicker.saveFile(
-      dialogTitle: 'Save Export',
-      fileName: defaultFileName,
-      type: FileType.custom,
-      allowedExtensions: ['json'],
-      bytes: fileBytes,
-    );
-
-    return outputFile != null;
-  }
-
-  Future<bool> _shareFile(dynamic data, String defaultFileName) async {
-    try {
-      const encoder = JsonEncoder.withIndent('  ');
-      final String jsonString = encoder.convert(data);
-
-      final directory = await getTemporaryDirectory();
-      final file = File('${directory.path}/$defaultFileName');
-      await file.writeAsString(jsonString);
-
-      final result = await Share.shareXFiles(
-        [XFile(file.path)],
-        text: 'Exported Items',
-      );
-
-      return result.status == ShareResultStatus.success;
-    } catch (e) {
-      debugPrint('Error sharing file: $e');
-      return false;
+  Future<Uint8List> _encode(List<TrackedItem> items) async {
+    final rows = <Map<String, Object?>>[];
+    for (final item in items) {
+      final color = Color(item.color);
+      final privateKey = await _keys.getPrivateKey(item.publicKey);
+      if (privateKey == null || privateKey.isEmpty) {
+        throw StateError('Cannot export a tag without its private key.');
+      }
+      rows.add({
+        'id': item.id,
+        'colorComponents': [color.r, color.g, color.b, color.a],
+        'name': item.name,
+        'emoji': ?item.emoji,
+        'privateKey': privateKey,
+        'icon': 'tortoise.fill',
+        'isActive': true,
+        'additionalKeys': [],
+      });
     }
+    return utf8.encode(const JsonEncoder.withIndent('  ').convert(rows));
   }
 
   Future<bool> exportItemsToJson(List<TrackedItem> items) async {
-    final List<Map<String, dynamic>> jsonData = [];
-    for (var item in items) {
-      jsonData.add(await _itemToMap(item));
-    }
-    return await _saveToFile(jsonData, 'myhaystack_items.json');
+    final output = await FilePicker.saveFile(
+      dialogTitle: 'Save Export',
+      fileName: _filename(items),
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+      bytes: await _encode(items),
+    );
+    return output != null;
   }
 
   Future<bool> shareItems(List<TrackedItem> items) async {
-    final List<Map<String, dynamic>> jsonData = [];
-    for (var item in items) {
-      jsonData.add(await _itemToMap(item));
-    }
-    return await _shareFile(jsonData, 'myhaystack_items.json');
-  }
-
-  Future<bool> exportSingleItemToJson(TrackedItem item) async {
-    final itemMap = await _itemToMap(item);
-    return await _saveToFile([itemMap], '${item.name}_export.json');
-  }
-
-  Future<bool> shareSingleItem(TrackedItem item) async {
-    final itemMap = await _itemToMap(item);
-    return await _shareFile([itemMap], '${item.name}_export.json');
+    final data = await _encode(items);
+    final result = await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile.fromData(data, mimeType: 'application/json')],
+        fileNameOverrides: [_filename(items)],
+        text: 'Exported Items',
+      ),
+    );
+    return result.status == ShareResultStatus.success;
   }
 }

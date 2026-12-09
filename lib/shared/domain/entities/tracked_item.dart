@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
-
-import '../../presentation/providers/app_providers.dart';
 
 class TrackedItem {
   final String id;
@@ -47,14 +44,5 @@ class TrackedItem {
     return DateTime.now().difference(lastSeen!).inHours >= 6;
   }
 
-  bool get hasNoData {
-    if (currLocation.latitude == 0 && currLocation.longitude == 0) return true;
-    return false;
-  }
-}
-
-extension TrackedItemSecurity on TrackedItem {
-  Future<String?> getPrivateKey(Ref ref) {
-    return ref.read(keyStorageServiceProvider).getPrivateKey(publicKey);
-  }
+  bool get hasNoData => lastSeen == null && currLocation == const LatLng(0, 0);
 }

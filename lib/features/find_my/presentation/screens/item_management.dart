@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:myhaystack/features/find_my/presentation/widgets/add_item_fab.dart';
 
 import '../viewmodels/item_management_viewmodel.dart';
+import '../widgets/item_actions.dart';
 import 'edit_item.dart';
 
 class ItemManagementPage extends ConsumerStatefulWidget {
@@ -52,41 +53,8 @@ class _ItemManagementPageState extends ConsumerState<ItemManagementPage>
       appBar: AppBar(
         title: const Text('Manage Items'),
         actions: [
-          if (itemsAsyncValue.value != null && itemsAsyncValue.value!.isNotEmpty)
-            PopupMenuButton<String>(
-              onSelected: (value) async {
-                final items = ref.read(itemManagementViewModelProvider).value;
-                if (items == null || items.isEmpty) return;
-
-                if (value == 'export') {
-                  await ref.read(itemExportServiceProvider).exportItemsToJson(items);
-                } else if (value == 'share') {
-                  await ref.read(itemExportServiceProvider).shareItems(items);
-                }
-              },
-              itemBuilder: (BuildContext context) => [
-                const PopupMenuItem(
-                  value: 'export',
-                  child: Row(
-                    children: [
-                      Icon(Icons.save_alt),
-                      SizedBox(width: 8),
-                      Text('Save to Device'),
-                    ],
-                  ),
-                ),
-                const PopupMenuItem(
-                  value: 'share',
-                  child: Row(
-                    children: [
-                      Icon(Icons.share),
-                      SizedBox(width: 8),
-                      Text('Share to App'),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+          if (itemsAsyncValue.value case final items? when items.isNotEmpty)
+            ItemActions(items: items),
         ],
       ),
 
@@ -134,37 +102,13 @@ class _ItemManagementPageState extends ConsumerState<ItemManagementPage>
                     color: Colors.red,
                     alignment: Alignment.centerRight,
                     padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: const Icon(Icons.delete_forever, color: Colors.white),
+                    child: const Icon(
+                      Icons.delete_forever,
+                      color: Colors.white,
+                    ),
                   ),
-                  confirmDismiss: (direction) async {
-                    return await showDialog<bool>(
-                      context: context,
-                      builder: (context) => AlertDialog(
-                        title: const Text('Delete Item?'),
-                        content: Text(
-                          'Are you sure you want to stop tracking "${item.name}"?',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(context).pop(false),
-                            child: const Text('Cancel'),
-                          ),
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.red,
-                            ),
-                            onPressed: () => Navigator.of(context).pop(true),
-                            child: const Text('Delete'),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                  onDismissed: (direction) {
-                    ref
-                        .read(itemManagementViewModelProvider.notifier)
-                        .deleteItem(item.id);
-                  },
+                  confirmDismiss: (_) =>
+                      confirmAndDeleteItem(context, ref, item),
                   child: Column(
                     children: [
                       ListTile(
@@ -179,12 +123,16 @@ class _ItemManagementPageState extends ConsumerState<ItemManagementPage>
                               index: index,
                               child: const Padding(
                                 padding: EdgeInsets.only(right: 16),
-                                child: Icon(Icons.drag_handle, color: Colors.grey),
+                                child: Icon(
+                                  Icons.drag_handle,
+                                  color: Colors.grey,
+                                ),
                               ),
                             ),
                             CircleAvatar(
                               backgroundColor: Color(item.color),
-                              child: item.emoji != null && item.emoji!.isNotEmpty
+                              child:
+                                  item.emoji != null && item.emoji!.isNotEmpty
                                   ? Padding(
                                       padding: const EdgeInsets.all(4.0),
                                       child: FittedBox(

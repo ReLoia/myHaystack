@@ -2,15 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:myhaystack/core/services/ble_proximity_service.dart';
+import 'package:myhaystack/core/services/server_history_service.dart';
+import 'package:myhaystack/features/preferences/presentation/viewmodels/preferences_viewmodel.dart';
 import 'package:myhaystack/features/preferences/presentation/widgets/section_title.dart';
 import 'package:myhaystack/shared/domain/entities/tracked_item.dart';
+import 'package:myhaystack/shared/presentation/providers/app_providers.dart';
 
-import '../../../../core/services/server_history_service.dart';
-import '../../../../shared/presentation/providers/app_providers.dart';
 import '../../../map/presentation/screens/item_history.dart';
-import '../../../preferences/presentation/viewmodels/preferences_viewmodel.dart';
-import '../widgets/auto_fetch_status.dart';
 import '../viewmodels/item_management_viewmodel.dart';
+import '../widgets/auto_fetch_status.dart';
+import '../widgets/item_actions.dart';
 import '../widgets/tag_alert_setting.dart';
 
 class EditItemPage extends ConsumerStatefulWidget {
@@ -192,7 +193,7 @@ class _EditItemPageState extends ConsumerState<EditItemPage> {
         ref
             .read(serverHistoryServiceProvider)
             .isEnrolled(backend, widget.item.id);
-    final editor = PopScope(
+    return PopScope(
       canPop: !_hasChanges || _isSaving,
       onPopInvokedWithResult: (didPop, result) async {
         if (didPop) return;
@@ -252,190 +253,124 @@ class _EditItemPageState extends ConsumerState<EditItemPage> {
               tooltip: 'Save Changes',
               onPressed: _isSaving ? null : _updateItem,
             ),
-            PopupMenuButton<String>(
-              onSelected: (value) async {
-                if (value == 'export') {
-                  await ref
-                      .read(itemExportServiceProvider)
-                      .exportSingleItemToJson(widget.item);
-                } else if (value == 'share') {
-                  await ref
-                      .read(itemExportServiceProvider)
-                      .shareSingleItem(widget.item);
-                } else if (value == 'delete') {
-                  await showDialog<bool>(
-                    context: context,
-                    builder: (context) => AlertDialog(
-                      title: const Text('Delete Item?'),
-                      content: Text(
-                        'Are you sure you want to stop tracking "${widget.item.name}"?',
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.of(context).pop(false),
-                          child: const Text('Cancel'),
-                        ),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.red,
-                          ),
-                          onPressed: () => {
-                            ref
-                                .read(itemManagementViewModelProvider.notifier)
-                                .deleteItem(widget.item.id),
-                            Navigator.of(context).pop(true),
-                            Navigator.of(context).pop(true),
-                          },
-                          child: const Text('Delete'),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-              },
-              itemBuilder: (BuildContext context) => [
-                const PopupMenuItem(
-                  value: 'export',
-                  child: Row(
-                    children: [
-                      Icon(Icons.save_alt),
-                      SizedBox(width: 8),
-                      Text('Save to Device'),
-                    ],
-                  ),
-                ),
-                const PopupMenuItem(
-                  value: 'share',
-                  child: Row(
-                    children: [
-                      Icon(Icons.share),
-                      SizedBox(width: 8),
-                      Text('Share to App'),
-                    ],
-                  ),
-                ),
-                const PopupMenuDivider(),
-                const PopupMenuItem(
-                  value: 'delete',
-                  child: Row(
-                    children: [
-                      Icon(Icons.delete_forever, color: Colors.red),
-                      SizedBox(width: 8),
-                      Text('Delete item', style: TextStyle(color: Colors.red)),
-                    ],
-                  ),
-                ),
-              ],
+            ItemActions(
+              items: [widget.item],
+              onDeleted: () => Navigator.pop(context, true),
             ),
           ],
         ),
-        body: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(16.0),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SectionTitle(title: 'Item Details'),
-                const SizedBox(height: 16),
+        body: RefreshIndicator(
+          notificationPredicate: (notification) =>
+              provider != null && notification.depth == 0,
+          onRefresh: () async {
+            if (provider != null) {
+              await AsyncValue.guard(() => ref.refresh(provider.future));
+            }
+          },
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(16.0),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SectionTitle(title: 'Item Details'),
+                  const SizedBox(height: 16),
 
-                TextFormField(
-                  initialValue: _name,
-                  enabled: !_isSaving,
-                  decoration: const InputDecoration(
-                    labelText: 'Item Name',
-                    prefixIcon: Icon(Icons.label_outline),
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (_) => setState(() => _hasChanges = true),
-                  validator: (value) => value?.trim().isEmpty == true
-                      ? 'Please enter a name'
-                      : null,
-                  onSaved: (value) => _name = value!.trim(),
-                ),
-                const SizedBox(height: 16),
-
-                TextFormField(
-                  initialValue: _emoji,
-                  enabled: !_isSaving,
-                  maxLength: 12,
-                  decoration: const InputDecoration(
-                    labelText: 'Emoji (Optional)',
-                    prefixIcon: Icon(Icons.emoji_emotions_outlined),
-                    border: OutlineInputBorder(),
-                  ),
-                  onChanged: (_) => setState(() => _hasChanges = true),
-                  onSaved: (value) => _emoji = value?.trim(),
-                ),
-
-                if (backend != null && status != null) ...[
-                  const SectionTitle(title: 'Collection status'),
-                  if (status.hasError)
-                    Text(
-                      status.hasValue
-                          ? 'Collection status unavailable. The values below are stale.'
-                          : 'Collection status unavailable.',
+                  TextFormField(
+                    initialValue: _name,
+                    enabled: !_isSaving,
+                    decoration: const InputDecoration(
+                      labelText: 'Item Name',
+                      prefixIcon: Icon(Icons.label_outline),
+                      border: OutlineInputBorder(),
                     ),
-                  if (status.error case final ServerHistoryException error)
-                    Text(error.message),
-                  if (status.value case final current?)
-                    AutoFetchStatus(status: current)
-                  else if (status.isLoading)
-                    const Text('Loading collection status…'),
+                    onChanged: (_) => setState(() => _hasChanges = true),
+                    validator: (value) => value?.trim().isEmpty == true
+                        ? 'Please enter a name'
+                        : null,
+                    onSaved: (value) => _name = value!.trim(),
+                  ),
+                  const SizedBox(height: 16),
+
+                  TextFormField(
+                    initialValue: _emoji,
+                    enabled: !_isSaving,
+                    maxLength: 12,
+                    decoration: const InputDecoration(
+                      labelText: 'Emoji (Optional)',
+                      prefixIcon: Icon(Icons.emoji_emotions_outlined),
+                      border: OutlineInputBorder(),
+                    ),
+                    onChanged: (_) => setState(() => _hasChanges = true),
+                    onSaved: (value) => _emoji = value?.trim(),
+                  ),
+
+                  const SizedBox(height: 24),
+                  const SectionTitle(title: 'Appearance'),
+                  const SizedBox(height: 4),
+
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      enrolled ? 'Manage auto-fetch' : 'Enable auto-fetch',
+                    title: const Text('Marker Color'),
+                    subtitle: const Text('Tap to change the color'),
+                    trailing: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: _selectedColor,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: Colors.grey.shade400,
+                          width: 2,
+                        ),
+                      ),
                     ),
-                    trailing: _isConfiguringAutoFetch
-                        ? const CircularProgressIndicator()
-                        : const Icon(Icons.chevron_right),
-                    onTap: _isConfiguringAutoFetch || status.isLoading
-                        ? null
-                        : () => _configureAutoFetch(
-                            backend,
-                            status.hasError
-                                ? null
-                                : status.value?.enabled ?? false,
-                          ),
+                    onTap: _isSaving ? null : _showColorPicker,
                   ),
-                ],
-                const SizedBox(height: 24),
-                const SectionTitle(title: 'Appearance'),
-                const SizedBox(height: 4),
-
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Marker Color'),
-                  subtitle: const Text('Tap to change the color'),
-                  trailing: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: _selectedColor,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.grey.shade400, width: 2),
+                  if (BleProximityService.supported) ...[
+                    const SectionTitle(title: 'Bluetooth'),
+                    TagAlertSetting(item: widget.item),
+                  ],
+                  if (backend != null && status != null) ...[
+                    const SectionTitle(title: 'Collection status'),
+                    if (status.hasError)
+                      Text(
+                        status.hasValue
+                            ? 'Collection status unavailable. The values below are stale.'
+                            : 'Collection status unavailable.',
+                      ),
+                    if (status.error case final ServerHistoryException error)
+                      Text(error.message),
+                    if (status.value case final current?)
+                      AutoFetchStatus(status: current)
+                    else if (status.isLoading)
+                      const Text('Loading collection status…'),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        enrolled ? 'Manage auto-fetch' : 'Enable auto-fetch',
+                      ),
+                      trailing: _isConfiguringAutoFetch
+                          ? const CircularProgressIndicator()
+                          : const Icon(Icons.chevron_right),
+                      onTap: _isConfiguringAutoFetch || status.isLoading
+                          ? null
+                          : () => _configureAutoFetch(
+                              backend,
+                              status.hasError
+                                  ? null
+                                  : status.value?.enabled ?? false,
+                            ),
                     ),
-                  ),
-                  onTap: _isSaving ? null : _showColorPicker,
-                ),
-                if (BleProximityService.supported) ...[
-                  const SectionTitle(title: 'Bluetooth'),
-                  TagAlertSetting(item: widget.item),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
       ),
-    );
-    if (provider == null) return editor;
-    return RefreshIndicator(
-      onRefresh: () async {
-        await AsyncValue.guard(() => ref.refresh(provider.future));
-      },
-      child: editor,
     );
   }
 }

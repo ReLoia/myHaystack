@@ -9,6 +9,7 @@ import '../../../../core/services/ble_proximity_service.dart';
 import '../../../../core/services/item_export_service.dart';
 import '../../../../core/services/item_import_service.dart';
 import '../../../../core/utils/findmy_crypto_utils.dart';
+import '../../../../shared/domain/entities/imported_item.dart';
 import '../../../../shared/domain/entities/tracked_item.dart';
 import '../../../../shared/presentation/providers/app_providers.dart';
 
@@ -23,38 +24,66 @@ class ItemManagementViewModel extends StreamNotifier<List<TrackedItem>> {
     required String privateKey,
     required int color,
     String? emoji,
+  }) => _addItems([
+    ImportedItem(
+      name: name,
+      privateKey: privateKey,
+      color: color,
+      emoji: emoji,
+    ),
+  ], importing: false);
+
+  Future<void> importItems() async {
+    final items = await ref.read(itemImportServiceProvider).pickAndParseJson();
+    await _addItems(items, importing: true);
+  }
+
+  Future<void> importJsonContent(String content) {
+    final items = ref.read(itemImportServiceProvider).parseJsonContent(content);
+    return _addItems(items, importing: true);
+  }
+
+  Future<void> _addItems(
+    List<ImportedItem> items, {
+    required bool importing,
   }) async {
+    if (items.isEmpty) return;
     final repo = ref.read(trackedItemRepositoryProvider);
-    final keyStorage = ref.read(keyStorageServiceProvider);
+    final keys = ref.read(keyStorageServiceProvider);
+    final current = await repo.getAllItems();
+    final known = {for (final item in current) item.publicKey};
+    var order = (current.lastOrNull?.orderIndex ?? -1) + 1;
+    for (final item in items) {
+      final String publicKey;
+      try {
+        publicKey = FindMyCryptoUtils.getHashedPublicKeyFromPrivateKey(
+          item.privateKey,
+        );
+      } on FormatException {
+        if (importing) continue;
+        rethrow;
+      }
+      if (!known.add(publicKey)) {
+        if (importing) continue;
+        throw Exception('An item with this key already exists.');
+      }
 
-    final String publicKey = FindMyCryptoUtils.getHashedPublicKeyFromPrivateKey(privateKey);
-    
-    final currentState = state.value ?? [];
-    final bool alreadyExists = currentState.any((item) => item.publicKey == publicKey);
-    if (alreadyExists) {
-      throw Exception('An item with this key already exists.');
+      await keys.savePrivateKey(publicKey, item.privateKey);
+      await repo.addTrackedItem(
+        TrackedItem(
+          id: const Uuid().v4(),
+          name: item.name,
+          publicKey: publicKey,
+          color: item.color,
+          currLocation: const LatLng(0, 0),
+          emoji: item.emoji?.isNotEmpty == true ? item.emoji : null,
+          orderIndex: order++,
+        ),
+      );
     }
-
-    await keyStorage.savePrivateKey(publicKey, privateKey);
-
-    final String generatedId = const Uuid().v4();
-
-    await repo.addTrackedItem(
-      TrackedItem(
-        id: generatedId,
-        name: name,
-        publicKey: publicKey,
-        color: color,
-        currLocation: const LatLng(0, 0),
-        emoji: emoji?.isNotEmpty == true ? emoji : null,
-        orderIndex: currentState.length,
-        accuracy: null,
-        batteryStatus: null,
-        lastSeen: null,
-      ),
-    );
-
-    ref.read(mapViewModelProvider.notifier).syncLocations();
+    if (known.length > current.length) {
+      unawaited(ref.read(mapViewModelProvider.notifier).syncLocations());
+    }
   }
 
   Future<void> updateItem(TrackedItem item) async {
@@ -79,85 +108,19 @@ class ItemManagementViewModel extends StreamNotifier<List<TrackedItem>> {
     await repo.reorderTrackedItems(items);
   }
 
-  Future<void> deleteItem(String itemId) async {
+  Future<void> deleteItem(TrackedItem item) async {
     final repo = ref.read(trackedItemRepositoryProvider);
-    final currentState = state.value;
+    final keys = ref.read(keyStorageServiceProvider);
     if (BleProximityService.supported) {
-      await BleProximityService.instance.removeAlert(itemId);
+      await BleProximityService.instance.removeAlert(item.id);
     }
-    
-    if (currentState != null) {
-      final itemToDelete = currentState.firstWhere((item) => item.id == itemId);
-      final keyStorage = ref.read(keyStorageServiceProvider);
-      await keyStorage.deletePrivateKey(itemToDelete.publicKey);
-    }
-    
-    await repo.deleteTrackedItem(itemId);
-  }
-
-  Future<void> importItems() async {
-    try {
-      final importService = ref.read(itemImportServiceProvider);
-      
-      final newItems = await importService.pickAndParseJson();
-      final currentState = state.value ?? [];
-      final existingKeys = currentState.map((e) => e.publicKey).toSet();
-
-      for (final item in newItems) {
-        final publicKey = FindMyCryptoUtils.getHashedPublicKeyFromPrivateKey(item.privateKey);
-        if (existingKeys.contains(publicKey)) continue;
-
-        await addItem(
-          name: item.name,
-          privateKey: item.privateKey,
-          color: item.color,
-          emoji: item.emoji,
-        );
-        existingKeys.add(publicKey);
-      }
-    } catch (e) {
-      rethrow;
-    }
-  }
-
-  Future<void> importJsonContent(String content) async {
-    try {
-      final importService = ref.read(itemImportServiceProvider);
-      
-      final newItems = importService.parseJsonContent(content);
-      final currentState = state.value ?? [];
-      final existingKeys = currentState.map((e) => e.publicKey).toSet();
-
-      for (final item in newItems) {
-        final publicKey = FindMyCryptoUtils.getHashedPublicKeyFromPrivateKey(item.privateKey);
-        if (existingKeys.contains(publicKey)) continue;
-
-        await addItem(
-          name: item.name,
-          privateKey: item.privateKey,
-          color: item.color,
-          emoji: item.emoji,
-        );
-        existingKeys.add(publicKey);
-      }
-    } catch (e) {
-      rethrow;
-    }
-  }
-
-  Future<void> exportItems(List<TrackedItem> itemsToExport) async {
-    final exportService = ref.read(itemExportServiceProvider);
-
-    final success = await exportService.exportItemsToJson(itemsToExport);
-
-    if (!success) {
-      throw Exception('Export canceled by user');
-    }
+    await repo.deleteTrackedItem(item.id);
+    await keys.deletePrivateKey(item.publicKey);
   }
 }
 
 final itemExportServiceProvider = Provider((ref) {
-  return ItemExportService(ref);
+  return ItemExportService(ref.watch(keyStorageServiceProvider));
 });
 
 final itemImportServiceProvider = Provider((ref) => ItemImportService());
