@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:myhaystack/core/services/ble_proximity_service.dart';
 import 'package:myhaystack/features/preferences/presentation/widgets/section_title.dart';
 import 'package:myhaystack/shared/domain/entities/tracked_item.dart';
 
 import '../../../map/presentation/screens/item_history.dart';
 import '../viewmodels/item_management_viewmodel.dart';
+import '../widgets/tag_alert_setting.dart';
 
 class EditItemPage extends ConsumerStatefulWidget {
   final TrackedItem item;
@@ -311,6 +313,10 @@ class _EditItemPageState extends ConsumerState<EditItemPage> {
                   ),
                   onTap: _isSaving ? null : _showColorPicker,
                 ),
+                if (BleProximityService.supported) ...[
+                  const SectionTitle(title: 'Bluetooth'),
+                  TagAlertSetting(item: widget.item),
+                ],
               ],
             ),
           ),

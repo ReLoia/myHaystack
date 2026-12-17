@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:myhaystack/features/map/presentation/viewmodels/map_viewmodel.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/services/ble_proximity_service.dart';
 import '../../../../core/services/item_export_service.dart';
 import '../../../../core/services/item_import_service.dart';
 import '../../../../core/utils/findmy_crypto_utils.dart';
@@ -58,6 +59,9 @@ class ItemManagementViewModel extends StreamNotifier<List<TrackedItem>> {
 
   Future<void> updateItem(TrackedItem item) async {
     final repo = ref.read(trackedItemRepositoryProvider);
+    if (BleProximityService.supported) {
+      await BleProximityService.instance.renameAlert(item.id, item.name);
+    }
     await repo.updateTrackedItem(item);
   }
 
@@ -78,6 +82,9 @@ class ItemManagementViewModel extends StreamNotifier<List<TrackedItem>> {
   Future<void> deleteItem(String itemId) async {
     final repo = ref.read(trackedItemRepositoryProvider);
     final currentState = state.value;
+    if (BleProximityService.supported) {
+      await BleProximityService.instance.removeAlert(itemId);
+    }
     
     if (currentState != null) {
       final itemToDelete = currentState.firstWhere((item) => item.id == itemId);

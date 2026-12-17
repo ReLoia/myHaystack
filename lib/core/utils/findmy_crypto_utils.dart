@@ -66,12 +66,11 @@ class FindMyCryptoUtils {
   }
 
   /// Derives the base64 hashed advertisement key from a base64 private key
-  static String getHashedAdvKeyFromPrivateKey(String privateKeyBase64) {
-    final pkBytes = _getPublicKeyFromBase64(
-      privateKeyBase64,
-    ).Q!.getEncoded(true);
-    return getHashedPublicKey(publicKeyBytes: pkBytes.sublist(1));
-  }
+  static String getHashedAdvKeyFromPrivateKey(String privateKeyBase64) =>
+      getHashedPublicKey(publicKeyBytes: getAdvertisementKey(privateKeyBase64));
+
+  static Uint8List getAdvertisementKey(String privateKeyBase64) =>
+      _getPublicKeyFromBase64(privateKeyBase64).Q!.getEncoded(true).sublist(1);
 
   static DecryptedLocationModel? decryptReport(
     LocationReportModel encryptedReport,
