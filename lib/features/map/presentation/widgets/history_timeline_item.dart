@@ -27,7 +27,7 @@ class HistoryTimelineItem extends StatelessWidget {
         "${group.endTime.hour.toString().padLeft(2, '0')}:${group.endTime.minute.toString().padLeft(2, '0')}";
 
     final displayTimeStr = group.isGroup
-        ? "$startTimeStr - $endTimeStr (${group.rawPoints.length} points grouped)"
+        ? "$startTimeStr - $endTimeStr (${group.pointCount} points grouped)"
         : "At $startTimeStr";
 
     final bool isEnd = index == 0;
@@ -93,16 +93,14 @@ class HistoryTimelineItem extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (group.batteryIcon != null) ...[
-                            const SizedBox(width: 4),
-                            IconTheme(
-                              data: const IconThemeData(size: 22),
-                              child: RotatedBox(
-                                quarterTurns: 1,
-                                child: group.batteryIcon!,
-                              ),
+                          const SizedBox(width: 4),
+                          IconTheme(
+                            data: const IconThemeData(size: 22),
+                            child: RotatedBox(
+                              quarterTurns: 1,
+                              child: group.lastPoint.batteryIcon,
                             ),
-                          ],
+                          ),
                         ],
                       ),
                       const SizedBox(height: 2),
@@ -164,7 +162,7 @@ class HistoryTimelineItem extends StatelessWidget {
                 ),
               ),
               child: Text(
-                '${group.rawPoints.length}',
+                '${group.pointCount}',
                 style: TextStyle(
                   fontSize: 9,
                   color: theme.colorScheme.onPrimary,

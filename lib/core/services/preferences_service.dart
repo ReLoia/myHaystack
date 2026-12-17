@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:myhaystack/core/utils/url_utils.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -17,10 +19,24 @@ class PreferencesService {
 
   String get serverUrl => _prefs.getString(_serverUrlKey) ?? '';
 
-  Future<void> setServerUrl(String value) => _prefs.setString(
-    _serverUrlKey,
-    UrlUtils.normalizeServerUrl(value),
-  );
+  Future<void> setServerUrl(String value) =>
+      _prefs.setString(_serverUrlKey, UrlUtils.normalizeServerUrl(value));
+
+  String? getServerTagId(String backend, String itemId) =>
+      _prefs.getString('server_tag_${jsonEncode([backend, itemId])}');
+
+  Future<void> setServerTagId(
+    String backend,
+    String itemId,
+    String tagId,
+  ) async {
+    if (!await _prefs.setString(
+      'server_tag_${jsonEncode([backend, itemId])}',
+      tagId,
+    )) {
+      throw StateError('Could not save server enrollment.');
+    }
+  }
 
   String get username => _prefs.getString(_usernameKey) ?? '';
 
@@ -52,7 +68,8 @@ class PreferencesService {
   Future<void> setCartoApiKey(String value) =>
       _prefs.setString(_cartoApiKeyKey, value);
 
-  bool get onboardingCompleted => _prefs.getBool(_onboardingCompletedKey) ?? false;
+  bool get onboardingCompleted =>
+      _prefs.getBool(_onboardingCompletedKey) ?? false;
 
   Future<void> setOnboardingCompleted(bool value) =>
       _prefs.setBool(_onboardingCompletedKey, value);

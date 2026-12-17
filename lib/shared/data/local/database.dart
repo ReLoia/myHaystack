@@ -14,23 +14,35 @@ part 'database.g.dart';
 
 @DriftDatabase(tables: [TrackedItems, LocationPoints])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(_openConnection());
+  AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration {
     return MigrationStrategy(
-      onCreate: (Migrator m) async {
-        await m.createAll();
-      },
+      beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
       onUpgrade: (Migrator m, int from, int to) async {
         if (from < 2) {
           await m.addColumn(trackedItems, trackedItems.orderIndex);
         }
         if (from < 3) {
           await m.alterTable(TableMigration(trackedItems));
+        }
+        if (from < 4) {
+          // Earlier versions read signed coordinates as unsigned 32-bit
+          // integers in units of 1e-7 degrees. Only repair that wrapped range.
+          await customStatement('''
+            UPDATE location_points
+            SET latitude = round(latitude - 429.4967296, 7)
+            WHERE latitude >= 339.4967296 AND latitude < 429.4967296
+          ''');
+          await customStatement('''
+            UPDATE location_points
+            SET longitude = round(longitude - 429.4967296, 7)
+            WHERE longitude >= 249.4967296 AND longitude < 429.4967296
+          ''');
         }
       },
     );
@@ -116,23 +128,47 @@ class AppDatabase extends _$AppDatabase {
     return result;
   }
 
-  Future<List<LocationPoint>> getItemLocationPoints(String itemId) async {
-    final points = await (select(locationPoints)..where((tbl) => tbl.trackedItemId.equals(itemId))).get();
-    List<LocationPoint> result = [];
+  Future<void> deleteItem(String itemId) => transaction(() async {
+    await (delete(
+      locationPoints,
+    )..where((p) => p.trackedItemId.equals(itemId))).go();
+    await (delete(trackedItems)..where((t) => t.id.equals(itemId))).go();
+  });
 
-    for (final point in points) {
-      result.add(
-        LocationPoint(
-          location: LatLng(point.latitude, point.longitude),
-          timestamp: point.timestamp,
-          trackedItemId: point.trackedItemId,
-          accuracy: point.accuracy,
-          batteryStatus: point.batteryStatus
+  Future<List<DateTime>> getItemHistoryDates(String itemId) => customSelect(
+    '''
+    SELECT DISTINCT date(timestamp, 'unixepoch', 'localtime') AS day
+    FROM location_points WHERE tracked_item_id = ? ORDER BY day
+    ''',
+    variables: [Variable.withString(itemId)],
+    readsFrom: {locationPoints},
+  ).map((row) => DateTime.parse(row.read<String>('day'))).get();
+
+  Future<List<LocationPoint>> getItemLocationPoints(
+    String itemId,
+    DateTime day,
+  ) {
+    final start = DateTime(day.year, day.month, day.day);
+    final end = DateTime(day.year, day.month, day.day + 1);
+    final query = select(locationPoints)
+      ..where(
+        (p) =>
+            p.trackedItemId.equals(itemId) &
+            p.timestamp.isBiggerOrEqualValue(start) &
+            p.timestamp.isSmallerThanValue(end),
+      )
+      ..orderBy([(p) => OrderingTerm.asc(p.timestamp)]);
+    return query
+        .map(
+          (p) => LocationPoint(
+            location: LatLng(p.latitude, p.longitude),
+            timestamp: p.timestamp,
+            trackedItemId: p.trackedItemId,
+            accuracy: p.accuracy,
+            batteryStatus: p.batteryStatus,
+          ),
         )
-      );
-    }
-
-    return result;
+        .get();
   }
 }
 

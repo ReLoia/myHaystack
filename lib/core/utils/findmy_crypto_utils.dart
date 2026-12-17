@@ -32,7 +32,10 @@ class FindMyCryptoUtils {
   /// Helper: Decodes a Base64 private key into an ECPrivateKey
   static ECPrivateKey _decodePrivateKey(String privateKeyBase64) =>
       ECPrivateKey(
-        pc_utils.decodeBigIntWithSign(1, base64Decode(privateKeyBase64)),
+        pc_utils.decodeBigIntWithSign(
+          1,
+          base64Decode(base64.normalize(privateKeyBase64.trim())),
+        ),
         _curveParams,
       );
 
@@ -79,14 +82,14 @@ class FindMyCryptoUtils {
     try {
       var payloadData = base64Decode(encryptedReport.payload);
 
-      if (payloadData.length > 88) {
+      if (payloadData.length == 89) {
         payloadData = Uint8List.fromList([
           ...payloadData.take(4),
           ...payloadData.skip(5),
         ]);
       }
 
-      if (payloadData.length < 88) return null;
+      if (payloadData.length != 88) return null;
 
       final ephemeralKeyBytes = payloadData.sublist(5, 62);
       final encData = payloadData.sublist(62, 72);
@@ -116,13 +119,16 @@ class FindMyCryptoUtils {
 
       // Decode resulting location payload safely
       final decView = ByteData.sublistView(decryptedPayload);
+      final latitude = decView.getInt32(0) / 1e7;
+      final longitude = decView.getInt32(4) / 1e7;
+      if (latitude.abs() > 90 || longitude.abs() > 180) return null;
       final status = decView.getUint8(9);
 
       final batteryStatus = (status >> 6) & 0x03;
 
       return DecryptedLocationModel(
-        latitude: decView.getUint32(0, Endian.big) / 10000000.0,
-        longitude: decView.getUint32(4, Endian.big) / 10000000.0,
+        latitude: latitude,
+        longitude: longitude,
         timestamp: timestamp,
         confidence: confidence,
         accuracy: decView.getUint8(8),

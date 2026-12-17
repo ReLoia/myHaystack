@@ -20,7 +20,7 @@ class HistoryBottomSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final viewDataAsync = ref.watch(itemHistoryViewDataProvider(item.id));
+    final viewDataAsync = ref.watch(itemHistoryViewDataProvider(item));
 
     return DraggableScrollableSheet(
       initialChildSize: 0.4,
@@ -40,6 +40,7 @@ class HistoryBottomSheet extends ConsumerWidget {
             ],
           ),
           child: viewDataAsync.when(
+            skipLoadingOnReload: true,
             loading: () => _buildSheetStatus(
               sheetScrollController,
               theme,
@@ -64,11 +65,12 @@ class HistoryBottomSheet extends ConsumerWidget {
                 viewData.selectedDate,
               );
 
-              return Column(
-                children: [
-                  SingleChildScrollView(
-                    controller: sheetScrollController,
-                    physics: const AlwaysScrollableScrollPhysics(),
+              final groups = viewData.groupedLocations;
+              return CustomScrollView(
+                controller: sheetScrollController,
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverToBoxAdapter(
                     child: Column(
                       children: [
                         _buildDragHandle(theme),
@@ -80,31 +82,25 @@ class HistoryBottomSheet extends ConsumerWidget {
                         ),
                         const Divider(height: 1),
                         _buildDataOverview(
-                          viewData.groupedLocations.length,
-                          viewData.groupedLocations.fold<int>(
-                            0,
-                            (sum, g) => sum + g.rawPoints.length,
-                          ),
+                          groups.length,
+                          viewData.pointCount,
                           theme,
                         ),
                         const Divider(height: 1),
                       ],
                     ),
                   ),
-                  Expanded(
-                    child: ListView.builder(
-                      padding: EdgeInsets.zero,
-                      itemCount: viewData.timelineItems.length,
-                      itemBuilder: (context, index) {
-                        final group = viewData.timelineItems[index];
-                        return HistoryTimelineItem(
-                          group: group,
-                          index: index,
-                          totalLength: viewData.timelineItems.length,
-                          onTap: () => onLocationTapped(group.averageLocation),
-                        );
-                      },
-                    ),
+                  SliverList.builder(
+                    itemCount: groups.length,
+                    itemBuilder: (context, index) {
+                      final group = groups[groups.length - 1 - index];
+                      return HistoryTimelineItem(
+                        group: group,
+                        index: index,
+                        totalLength: groups.length,
+                        onTap: () => onLocationTapped(group.averageLocation),
+                      );
+                    },
                   ),
                 ],
               );
@@ -158,7 +154,7 @@ class HistoryBottomSheet extends ConsumerWidget {
     ItemHistoryViewData viewData,
     int currentIndex,
   ) {
-    final notifier = ref.read(selectedDateProvider(item.id).notifier);
+    final notifier = ref.read(historySelectionProvider(item.id).notifier);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
@@ -167,18 +163,23 @@ class HistoryBottomSheet extends ConsumerWidget {
           IconButton(
             icon: const Icon(Icons.arrow_back),
             onPressed: currentIndex > 0
-                ? () => notifier.shift(-1, viewData.availableDates)
+                ? () => notifier.selectDate(
+                    viewData.availableDates[currentIndex - 1],
+                  )
                 : null,
           ),
           Expanded(
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  viewData.selectedDate.formatDateTitle,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
+                Flexible(
+                  child: Text(
+                    viewData.selectedDate.formatDateTitle,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 IconButton(
@@ -191,7 +192,9 @@ class HistoryBottomSheet extends ConsumerWidget {
           IconButton(
             icon: const Icon(Icons.arrow_forward),
             onPressed: currentIndex < viewData.availableDates.length - 1
-                ? () => notifier.shift(1, viewData.availableDates)
+                ? () => notifier.selectDate(
+                    viewData.availableDates[currentIndex + 1],
+                  )
                 : null,
           ),
         ],
@@ -207,11 +210,13 @@ class HistoryBottomSheet extends ConsumerWidget {
         children: [
           Icon(Icons.timeline, color: theme.colorScheme.outline, size: 24),
           const SizedBox(width: 8),
-          Text(
-            "$groupedCount Data points (Collapsed from $rawCount)",
-            style: TextStyle(
-              fontSize: 14,
-              color: theme.colorScheme.onSurfaceVariant,
+          Flexible(
+            child: Text(
+              "$groupedCount ${groupedCount == 1 ? 'stop' : 'stops'} · $rawCount ${rawCount == 1 ? 'report' : 'reports'}",
+              style: TextStyle(
+                fontSize: 14,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ],
@@ -228,7 +233,11 @@ class HistoryBottomSheet extends ConsumerWidget {
         const Text("An error occurred while fetching history"),
         const SizedBox(height: 16),
         FilledButton(
-          onPressed: () => ref.invalidate(itemHistoryProvider(item.id)),
+          onPressed: () {
+            ref.invalidate(itemHistoryDatesProvider(item.id));
+            ref.invalidate(itemHistoryDayProvider);
+            ref.invalidate(itemHistoryViewDataProvider(item));
+          },
           child: const Text("Retry"),
         ),
       ],
@@ -251,8 +260,8 @@ class HistoryBottomSheet extends ConsumerWidget {
           viewData.availableDates.contains(day.dateOnly),
     );
 
-    if (picked != null && picked != viewData.selectedDate) {
-      ref.read(selectedDateProvider(item.id).notifier).select(picked);
+    if (context.mounted && picked != null && picked != viewData.selectedDate) {
+      ref.read(historySelectionProvider(item.id).notifier).selectDate(picked);
     }
   }
 }
