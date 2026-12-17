@@ -5,18 +5,26 @@ on:
     branches: [master]
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to rebuild
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: github.event_name != 'workflow_dispatch' || (github.ref == 'refs/heads/master' && startsWith(inputs.tag, 'v'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || '' }}
 
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
@@ -28,7 +36,6 @@ jobs:
           flutter-version: '3.50.1'
           cache: true
 
-      - run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
       - run: flutter pub get --enforce-lockfile
       - run: dart run build_runner build
       - run: flutter analyze --no-pub --no-fatal-infos
@@ -42,7 +49,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-debug.apk dist/
 
       - name: Sign universal and per-ABI release APKs
-        if: github.event_name == 'push'
+        if: github.event_name != 'pull_request'
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -79,7 +86,7 @@ jobs:
           compression-level: 0
 
   release:
-    if: github.event_name == 'push'
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -94,9 +101,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/*.apk
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" dist/*.apk
           else
-            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes dist/*.apk
+            gh release create "$RELEASE_TAG" --verify-tag --generate-notes dist/*.apk
           fi
