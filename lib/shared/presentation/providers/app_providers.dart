@@ -42,11 +42,10 @@ final serverHistoryServiceProvider = Provider<ServerHistoryService>(
   ),
 );
 
+typedef CollectionRequest = ({String backend, String itemId, String publicKey});
+
 final collectionStatusProvider = FutureProvider.autoDispose
-    .family<ServerAutoFetchStatus, ({String backend, String itemId})>((
-      ref,
-      request,
-    ) {
+    .family<ServerAutoFetchStatus, CollectionRequest>((ref, request) {
       // Keep the last response in memory between visits, and recheck on return.
       ref.keepAlive();
       ref.onResume(
@@ -56,7 +55,11 @@ final collectionStatusProvider = FutureProvider.autoDispose
       );
       return ref
           .watch(serverHistoryServiceProvider)
-          .getCollectionStatus(request.backend, request.itemId);
+          .getCollectionStatus(
+            request.backend,
+            request.itemId,
+            request.publicKey,
+          );
     }, retry: (_, _) => null);
 
 final trackedItemRepositoryProvider = Provider<TrackedItemRepository>((ref) {

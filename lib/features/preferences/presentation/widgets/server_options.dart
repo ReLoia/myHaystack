@@ -208,7 +208,7 @@ class _ServerOptionsState extends ConsumerState<ServerOptions>
                     'maximum jitter ${saved.jitterMinutes} min',
                   ),
                   _minuteSelector(
-                    'Interval',
+                    'Default interval',
                     draft.intervalMinutes,
                     const [30, 60],
                     canEdit

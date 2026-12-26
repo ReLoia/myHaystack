@@ -13,7 +13,6 @@
  * Part of this code was taken and edited from dchristl/macless-haystack,
  * which was originally built upon the work of seemoo-lab/openhaystack.
  * Modified by reloia in June 2026.
- * Heavily refactored and optimized using an LLM to reduce space and execution time.
  * ---
  */
 
@@ -55,6 +54,15 @@ class FindMyCryptoUtils {
 
   static String getHashedAdvKeyFromPrivateKey(String privateKeyBase64) =>
       getHashedPublicKey(publicKeyBytes: getAdvertisementKey(privateKeyBase64));
+
+  // Collection status identifies a lookup by the SHA-256 of its raw bytes.
+  static String lookupFingerprint(String privateKey) {
+    final lookup = base64Decode(getHashedAdvKeyFromPrivateKey(privateKey));
+    return SHA256Digest()
+        .process(lookup)
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+  }
 
   static Uint8List getAdvertisementKey(String privateKeyBase64) =>
       _publicKey(privateKeyBase64).getEncoded(true).sublist(1);

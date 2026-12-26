@@ -28,6 +28,8 @@ typedef ServerAppleAccount = ({
 });
 typedef ServerAutoFetchStatus = ({
   bool? enabled,
+  int? intervalMinutes,
+  int? defaultIntervalMinutes,
   bool authPaused,
   int enabledLookupKeys,
   CollectionJob? lastJob,
@@ -179,28 +181,10 @@ class ServerHistoryService {
     throw const ServerHistoryException('Invalid server auto-fetch settings.');
   }
 
-  Future<bool> isAutoFetchEnabled(String backend, TrackedItem item) async {
-    final id = _preferences.getServerTagId(backend, item.id) ?? item.id;
-    final response = await _request(backend, ['tags']);
-    final tags = response is List ? response : _list(response, 'tags');
-
-    for (final tag in tags) {
-      if (tag is Map && tag['id'] == id && tag['enabled'] is bool) {
-        await _preferences.setServerTagId(backend, item.id, id);
-        return tag['enabled'] as bool;
-      }
-    }
-    return false;
-  }
-
-  Future<ServerAutoFetchStatus> getAutoFetchStatus(
-    String backend,
-    TrackedItem item,
-  ) => getCollectionStatus(backend, item.id);
-
   Future<ServerAutoFetchStatus> getCollectionStatus(
     String backend,
     String itemId,
+    String publicKey,
   ) async {
     final response = await _request(backend, ['collection-status']);
     if (response case {
@@ -209,36 +193,55 @@ class ServerHistoryService {
       'last_job': final job,
       'tags': final List tags,
     }) {
-      final lastJob = _collectionJob(job);
       final savedId = _preferences.getServerTagId(backend, itemId);
-      final id = savedId ?? itemId;
+      final privateKey = await _keys.getPrivateKey(publicKey);
+      final fingerprint = privateKey == null
+          ? null
+          : FindMyCryptoUtils.lookupFingerprint(privateKey);
+      final expectedId = savedId ?? itemId;
+      bool? enabled;
+      int? interval;
+      var keys = const <CollectionKeyStatus>[];
+      var idTaken = false;
+
       for (final tag in tags) {
-        if (tag case {'id': final String tagId} when tagId == id) {
-          if (tag case {
-            'enabled': final bool enabled,
-            'keys': final List keys,
-          }) {
-            final status = (
-              enabled: enabled,
-              authPaused: paused,
-              enabledLookupKeys: count,
-              lastJob: lastJob,
-              keys: keys.map<CollectionKeyStatus>(_collectionKey).toList(),
-            );
-            if (savedId == null) {
-              await _preferences.setServerTagId(backend, itemId, id);
-            }
-            return status;
+        if (tag case {
+          'id': final String id,
+          'enabled': final bool active,
+          'keys': final List lookups,
+        }) {
+          final matches = fingerprint == null
+              ? id == expectedId
+              : lookups.any(
+                  (key) => key is Map && key['key_id'] == fingerprint,
+                );
+          if (!matches) {
+            if (id == expectedId) idTaken = true;
+            continue;
           }
-          throw _invalidCollectionStatus;
+          enabled = active;
+          interval = tag['interval_minutes'] as int?;
+          keys = lookups.map(_collectionKey).toList();
+          if (savedId != id) {
+            await _preferences.setServerTagId(backend, itemId, id);
+          }
+          break;
         }
+        throw _invalidCollectionStatus;
+      }
+      if (enabled == null && idTaken) {
+        throw const ServerHistoryException(
+          'This tag ID belongs to a different key on the server.',
+        );
       }
       return (
-        enabled: null,
+        enabled: enabled,
+        intervalMinutes: interval,
+        defaultIntervalMinutes: response['default_interval_minutes'] as int?,
         authPaused: paused,
         enabledLookupKeys: count,
-        lastJob: lastJob,
-        keys: const <CollectionKeyStatus>[],
+        lastJob: _collectionJob(job),
+        keys: keys,
       );
     }
     throw _invalidCollectionStatus;
@@ -309,6 +312,43 @@ class ServerHistoryService {
     throw _invalidCollectionStatus;
   }
 
+  Future<bool> discoverEnrollment(String backend, TrackedItem item) async {
+    if (isEnrolled(backend, item.id)) return true;
+    if ((await _keys.getServerHistoryToken(backend) ?? '').isEmpty) {
+      return false;
+    }
+    final status = await getCollectionStatus(backend, item.id, item.publicKey);
+    return status.enabled != null;
+  }
+
+  Future<void> updateTagSettings(
+    String backend,
+    TrackedItem item, {
+    bool? enabled,
+    int? intervalMinutes,
+  }) async {
+    final id = _preferences.getServerTagId(backend, item.id);
+    if (id == null) {
+      throw const ServerHistoryException('Refresh collection status first.');
+    }
+    final field = enabled == null ? 'interval_minutes' : 'enabled';
+    final value = enabled ?? intervalMinutes;
+    final saved = await _request(
+      backend,
+      ['tags', id],
+      method: 'PATCH',
+      data: {field: value},
+    );
+    if (saved is! Map ||
+        saved['id'] != id ||
+        !saved.containsKey(field) ||
+        saved[field] != value) {
+      throw const ServerHistoryException(
+        'The server did not confirm the tag settings.',
+      );
+    }
+  }
+
   Future<void> setAutoFetch(
     String backend,
     TrackedItem item, {
@@ -316,7 +356,7 @@ class ServerHistoryService {
   }) async {
     final id = _preferences.getServerTagId(backend, item.id) ?? item.id;
     final privateKey = await _privateKey(item);
-    await _request(
+    final saved = await _request(
       backend,
       ['tags'],
       method: 'POST',
@@ -329,7 +369,10 @@ class ServerHistoryService {
         'enabled': enabled,
       },
     );
-    await _preferences.setServerTagId(backend, item.id, id);
+    final serverId = saved is Map && saved['id'] is String
+        ? saved['id'] as String
+        : id;
+    await _preferences.setServerTagId(backend, item.id, serverId);
   }
 
   Future<List<ServerHistoryPoint>> fetchReports(
@@ -469,7 +512,7 @@ class ServerHistoryService {
           receiveTimeout: const Duration(seconds: 15),
         ),
       );
-      if (method == 'POST') return null;
+      if (response.data == '') return null;
       if (response.data case final String body when body.isNotEmpty) {
         return jsonDecode(body);
       }

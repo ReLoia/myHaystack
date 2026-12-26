@@ -84,14 +84,19 @@ class _EditItemPageState extends ConsumerState<EditItemPage> {
     }
   }
 
-  Future<void> _configureAutoFetch(String backend, bool? knownEnabled) async {
-    final service = ref.read(serverHistoryServiceProvider);
-    setState(() => _isConfiguringAutoFetch = true);
-    try {
-      final enabled =
-          knownEnabled ??
-          await service.isAutoFetchEnabled(backend, widget.item);
-      if (!mounted) return;
+  CollectionRequest _collectionRequest(String backend) => (
+    backend: backend,
+    itemId: widget.item.id,
+    publicKey: widget.item.publicKey,
+  );
+
+  Future<void> _configureAutoFetch(
+    String backend,
+    ServerAutoFetchStatus status, {
+    int? minutes,
+  }) async {
+    final enabled = status.enabled ?? false;
+    if (minutes == null) {
       final action = enabled ? 'Disable auto-fetch' : 'Enable auto-fetch';
       final confirmed = await showDialog<bool>(
         context: context,
@@ -100,8 +105,8 @@ class _EditItemPageState extends ConsumerState<EditItemPage> {
           scrollable: true,
           content: Text(
             enabled
-                ? 'Stop server collection for ${widget.item.name} and keep its history?'
-                : 'Let $backend collect reports for ${widget.item.name}?',
+                ? 'Stop fetching locations for ${widget.item.name} on all devices? Saved history will remain available.'
+                : 'Fetch locations for ${widget.item.name} on all devices using $backend?',
           ),
           actions: [
             TextButton(
@@ -116,18 +121,40 @@ class _EditItemPageState extends ConsumerState<EditItemPage> {
         ),
       );
       if (!mounted || confirmed != true) return;
-      await service.setAutoFetch(backend, widget.item, enabled: !enabled);
+    }
+
+    final service = ref.read(serverHistoryServiceProvider);
+    setState(() => _isConfiguringAutoFetch = true);
+    try {
+      if (minutes != null) {
+        await service.updateTagSettings(
+          backend,
+          widget.item,
+          intervalMinutes: minutes == 0 ? null : minutes,
+        );
+      } else if (status.enabled != null &&
+          status.defaultIntervalMinutes != null) {
+        await service.updateTagSettings(
+          backend,
+          widget.item,
+          enabled: !enabled,
+        );
+      } else {
+        await service.setAutoFetch(backend, widget.item, enabled: !enabled);
+      }
       if (!mounted) return;
-      ref.invalidate(
-        collectionStatusProvider((backend: backend, itemId: widget.item.id)),
-      );
+      ref.invalidate(collectionStatusProvider(_collectionRequest(backend)));
       _showAutoFetchMessage(
-        enabled ? 'Auto-fetch disabled.' : 'Auto-fetch enabled.',
+        minutes != null
+            ? 'Interval updated.'
+            : enabled
+            ? 'Auto-fetch disabled.'
+            : 'Auto-fetch enabled.',
       );
     } on ServerHistoryException catch (error) {
       _showAutoFetchMessage(error.message);
     } catch (_) {
-      _showAutoFetchMessage('Could not update auto-fetch for this item.');
+      _showAutoFetchMessage('Could not update auto-fetch.');
     } finally {
       if (mounted) setState(() => _isConfiguringAutoFetch = false);
     }
@@ -186,13 +213,8 @@ class _EditItemPageState extends ConsumerState<EditItemPage> {
     final backend = ServerHistoryService.backendOrigin(serverUrl);
     final provider = backend == null
         ? null
-        : collectionStatusProvider((backend: backend, itemId: widget.item.id));
+        : collectionStatusProvider(_collectionRequest(backend));
     final status = provider == null ? null : ref.watch(provider);
-    final enrolled =
-        backend != null &&
-        ref
-            .read(serverHistoryServiceProvider)
-            .isEnrolled(backend, widget.item.id);
     return PopScope(
       canPop: !_hasChanges || _isSaving,
       onPopInvokedWithResult: (didPop, result) async {
@@ -347,23 +369,63 @@ class _EditItemPageState extends ConsumerState<EditItemPage> {
                       AutoFetchStatus(status: current)
                     else if (status.isLoading)
                       const Text('Loading collection status…'),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        enrolled ? 'Manage auto-fetch' : 'Enable auto-fetch',
+                    if (status.hasError)
+                      TextButton(
+                        onPressed: () => ref.invalidate(provider!),
+                        child: const Text('Retry'),
+                      )
+                    else if (status case AsyncData(
+                      value: final current,
+                    ) when !status.isLoading) ...[
+                      if (current.enabled != null &&
+                          current.defaultIntervalMinutes != null)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Auto-fetch interval'),
+                          subtitle: const Text('Applies to all devices'),
+                          trailing: DropdownButton<int>(
+                            value: current.intervalMinutes ?? 0,
+                            items: [
+                              DropdownMenuItem(
+                                value: 0,
+                                child: Text(
+                                  'Default (${current.defaultIntervalMinutes} min)',
+                                ),
+                              ),
+                              for (final minutes in [15, 30, 60])
+                                DropdownMenuItem(
+                                  value: minutes,
+                                  child: Text('$minutes min'),
+                                ),
+                            ],
+                            onChanged: _isConfiguringAutoFetch
+                                ? null
+                                : (value) {
+                                    if (value != null) {
+                                      _configureAutoFetch(
+                                        backend,
+                                        current,
+                                        minutes: value,
+                                      );
+                                    }
+                                  },
+                          ),
+                        ),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          current.enabled == true
+                              ? 'Disable auto-fetch'
+                              : 'Enable auto-fetch',
+                        ),
+                        trailing: _isConfiguringAutoFetch
+                            ? const CircularProgressIndicator()
+                            : const Icon(Icons.chevron_right),
+                        onTap: _isConfiguringAutoFetch
+                            ? null
+                            : () => _configureAutoFetch(backend, current),
                       ),
-                      trailing: _isConfiguringAutoFetch
-                          ? const CircularProgressIndicator()
-                          : const Icon(Icons.chevron_right),
-                      onTap: _isConfiguringAutoFetch || status.isLoading
-                          ? null
-                          : () => _configureAutoFetch(
-                              backend,
-                              status.hasError
-                                  ? null
-                                  : status.value?.enabled ?? false,
-                            ),
-                    ),
+                    ],
                   ],
                 ],
               ),
