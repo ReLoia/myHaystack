@@ -43,13 +43,14 @@ class _ItemHistoryScreenState extends ConsumerState<ItemHistoryScreen>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final mode = individualSightingsProvider(widget.item.id);
+    final individual = ref.watch(mode);
     final viewDataProvider = itemHistoryViewDataProvider(widget.item);
     final viewDataAsync = ref.watch(viewDataProvider);
     final serverHistoryProvider = serverItemHistoryProvider(widget.item);
     final serverHistory = ref.watch(serverHistoryProvider);
     final hasServerHistory =
-        ref.watch(serverHistoryBackendProvider(widget.item.id)) != null;
+        ref.watch(serverHistoryBackendProvider(widget.item)).value != null;
     final serverError = serverHistory.error;
 
     ref.listen(viewDataProvider, (previous, next) {
@@ -75,6 +76,13 @@ class _ItemHistoryScreenState extends ConsumerState<ItemHistoryScreen>
       appBar: AppBar(
         title: Text('${widget.item.name} History'),
         actions: [
+          IconButton(
+            tooltip: individual
+                ? 'Group nearby sightings'
+                : 'Show individual sightings',
+            icon: Icon(individual ? Icons.layers : Icons.scatter_plot_outlined),
+            onPressed: () => ref.read(mode.notifier).toggle(),
+          ),
           if (hasServerHistory)
             IconButton(
               icon: const Icon(Icons.date_range),
@@ -102,21 +110,21 @@ class _ItemHistoryScreenState extends ConsumerState<ItemHistoryScreen>
               ),
               actions: [
                 TextButton(
-                  onPressed: () => ref.invalidate(serverHistoryProvider),
+                  onPressed: () {
+                    ref.invalidate(serverHistoryBackendProvider(widget.item));
+                    ref.invalidate(serverHistoryProvider);
+                  },
                   child: const Text('Retry'),
                 ),
               ],
             ),
-          Expanded(child: _buildHistory(theme, viewDataAsync)),
+          Expanded(child: _buildHistory(viewDataAsync)),
         ],
       ),
     );
   }
 
-  Widget _buildHistory(
-    ThemeData theme,
-    AsyncValue<ItemHistoryViewData> viewDataAsync,
-  ) {
+  Widget _buildHistory(AsyncValue<ItemHistoryViewData> viewDataAsync) {
     return Stack(
       children: [
         viewDataAsync.when(
@@ -135,15 +143,6 @@ class _ItemHistoryScreenState extends ConsumerState<ItemHistoryScreen>
               mapController: _animatedMapController,
               initialCenter: points.last,
               layers: [
-                PolylineLayer(
-                  polylines: [
-                    Polyline(
-                      points: points,
-                      color: theme.colorScheme.primary,
-                      strokeWidth: 4.0,
-                    ),
-                  ],
-                ),
                 ValueListenableBuilder<LatLng?>(
                   valueListenable: _focusedPoint,
                   builder: (context, focused, _) =>
@@ -193,11 +192,7 @@ class _ItemHistoryScreenState extends ConsumerState<ItemHistoryScreen>
       targetLocation,
     );
     final zoom = distance < 20 ? 17.0 : camera.zoom.clamp(19.0, 20.0);
-    // flutter_map now handles the projection for the drawer offset.
-    /* Original projection
-     * Note by reloia:
-     * Done using an LLM (I suck at math)
-     */
+    // Center the stop in the part of the map above the sheet.
     final sheetHeight = camera.nonRotatedSize.height * _currentSheetExtent;
     _animatedMapController.animateTo(
       dest: targetLocation,

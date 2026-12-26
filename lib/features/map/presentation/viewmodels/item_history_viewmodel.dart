@@ -24,21 +24,23 @@ final itemHistoryDayProvider = FutureProvider.autoDispose
           .getItemLocationHistory(request.itemId, request.day),
     );
 
-final serverHistoryBackendProvider = Provider.autoDispose
-    .family<String?, String>((ref, itemId) {
+final serverHistoryBackendProvider = FutureProvider.autoDispose
+    .family<String?, TrackedItem>((ref, item) async {
       final url = ref.watch(
         preferencesViewModelProvider.select((state) => state.serverUrl),
       );
       final backend = ServerHistoryService.backendOrigin(url);
       final service = ref.watch(serverHistoryServiceProvider);
-      return backend != null && service.isEnrolled(backend, itemId)
+      return backend != null && await service.discoverEnrollment(backend, item)
           ? backend
           : null;
-    });
+    }, retry: (_, _) => null);
 
 final serverItemHistoryProvider = FutureProvider.autoDispose
     .family<Map<DateTime, List<LocationPoint>>, TrackedItem>((ref, item) async {
-      final backend = ref.watch(serverHistoryBackendProvider(item.id));
+      final backend = ref
+          .watch(serverHistoryBackendProvider(item))
+          .requireValue;
       if (backend == null) return const {};
 
       final range = ref.watch(serverHistoryRangeProvider(item.id));
@@ -109,7 +111,20 @@ const _distanceCalc = Distance();
 const _distanceThresholdMeters = 30.0;
 const _maxGroupDuration = Duration(minutes: 30);
 
-List<GroupedLocation> _groupLocations(List<LocationPoint> points) {
+class IndividualSightings extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void toggle() => state = !state;
+}
+
+final individualSightingsProvider = NotifierProvider.autoDispose
+    .family<IndividualSightings, bool, String>((_) => IndividualSightings());
+
+List<GroupedLocation> _groupLocations(
+  List<LocationPoint> points,
+  bool individual,
+) {
   final grouped = <GroupedLocation>[];
   var start = 0;
   while (start < points.length) {
@@ -118,7 +133,7 @@ List<GroupedLocation> _groupLocations(List<LocationPoint> points) {
     var lng = first.location.longitude;
     var accuracy = first.accuracy;
     var end = start + 1;
-    while (end < points.length) {
+    while (!individual && end < points.length) {
       final point = points[end];
       if (point.timestamp.difference(first.timestamp) > _maxGroupDuration ||
           _distanceCalc.as(LengthUnit.Meter, first.location, point.location) >
@@ -194,6 +209,7 @@ final itemHistoryViewDataProvider = FutureProvider.autoDispose
                 .requireValue
           : const <LocationPoint>[];
       return compute(_prepareDay, (
+        individual: ref.watch(individualSightingsProvider(item.id)),
         day: day,
         dates: dates,
         local: local,
@@ -203,6 +219,7 @@ final itemHistoryViewDataProvider = FutureProvider.autoDispose
 
 ItemHistoryViewData _prepareDay(
   ({
+    bool individual,
     DateTime day,
     List<DateTime> dates,
     List<LocationPoint> local,
@@ -222,7 +239,7 @@ ItemHistoryViewData _prepareDay(
     points = [...points, ...data.remote.where((point) => seen.add(key(point)))]
       ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
   }
-  final groups = _groupLocations(points);
+  final groups = _groupLocations(points, data.individual);
   return ItemHistoryViewData(
     selectedDate: data.day,
     availableDates: data.dates,

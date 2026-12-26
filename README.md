@@ -22,13 +22,24 @@ _A remake of Macless Haystack (originally OpenHaystack) Mobile App._
   alert in the tag's settings to get notified when the signal disappears or
   stays weak.
 
+## Shared auto-fetch
+
+Add your history token in Settings, then open a tag’s **Collection status**.
+If Home Assistant already collects reports for that key, the app uses the
+same history. With backend migration `0006`, you can choose 15, 30 or 60
+minutes per tag or use the server default. Changes apply to everyone using
+that tag on the server.
+
+In History, tap **Show individual sightings** to see each observation in
+local time. On busy days the map shows a sample of the points. Tap any
+timeline entry to locate it on the map.
+
 ## Android releases
 
 Download `app-release.apk` from [Releases](https://github.com/ReLoia/myHaystack/releases)
 for the universal build. Smaller APKs are available for individual CPU architectures.
 
-Pull requests to `master` run analysis and tests and produce a debug APK in the
-Actions run. Only version tags trigger release signing.
+Pull requests to `master` run static analysis and build a debug APK. Only version tags trigger release signing.
 
 Before the first signed release, configure these [repository secrets](https://github.com/ReLoia/myHaystack/settings/secrets/actions)
 using the keystore that signs your existing installs.
