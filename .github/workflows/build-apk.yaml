@@ -39,7 +39,8 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: dart run build_runner build
       - run: flutter analyze --no-pub --no-fatal-infos
-      - run: flutter test --no-pub
+      - if: hashFiles('test/**/*_test.dart') != ''
+        run: flutter test --no-pub
 
       - name: Build pull request APK
         if: github.event_name == 'pull_request'
