@@ -75,6 +75,28 @@ the app.
 But I decided to give this project a try to learn how to make Flutter apps since I've only got
 experience with Kotlin and Android right now._
 
+## Architecture
+
+The Flutter app uses a feature-first layout with Riverpod and MVVM.
+`lib/main.dart` initializes dependencies and `lib/app/` assembles the app.
+
+- `features/tracking/domain/` defines tag and location entities, the repository
+  contract and the use cases for adding, deleting and syncing tags.
+- `features/tracking/data/` implements the repository with Drift and contains
+  the tracking services. `features/tracking/providers/` wires them together.
+- `features/find_my/` and `features/map/` each observe the repository's
+  item stream. Importing tags triggers a sync even when the map is closed.
+- `features/preferences/application/` exposes reactive settings used across
+  screens. Common infrastructure lives in `core/` and reusable UI in `shared/`.
+
+After a fresh checkout, generate the Drift code before running the tests.
+
+```sh
+flutter pub get
+dart run build_runner build
+flutter test
+```
+
 ## Credits
 
 - [dchristl/MaclessHaystack](https://github.com/dchristl/macless-haystack)
