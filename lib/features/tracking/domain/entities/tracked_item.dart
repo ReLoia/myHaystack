@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 class TrackedItem {
@@ -30,13 +29,6 @@ class TrackedItem {
   @override
   String toString() {
     return 'TrackedItem(id: $id, name: $name, publicKey: $publicKey, color: $color, emoji: $emoji, orderIndex: $orderIndex, currLocation: $currLocation, accuracy: $accuracy, batteryStatus: $batteryStatus, lastSeen: $lastSeen)';
-  }
-
-  ColorScheme getColorScheme(Brightness brightness) {
-    return ColorScheme.fromSeed(
-      seedColor: Color(color),
-      brightness: brightness,
-    );
   }
 
   bool get isOffline {

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:myhaystack/features/tracking/domain/entities/tracked_item.dart';
 
 import '../../../../core/utils/time_utils.dart';
-import '../../../../shared/domain/entities/tracked_item.dart';
 import '../viewmodels/item_history_viewmodel.dart';
 import 'history_timeline_item.dart';
 

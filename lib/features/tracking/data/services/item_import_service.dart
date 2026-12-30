@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
-import '../../shared/domain/entities/imported_item.dart';
+import '../../domain/entities/imported_item.dart';
 
 class ItemImportService {
   Future<List<ImportedItem>> pickAndParseJson() async {

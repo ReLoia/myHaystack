@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:myhaystack/core/utils/time_utils.dart';
 import 'package:myhaystack/features/map/presentation/screens/item_history.dart';
+import 'package:myhaystack/features/tracking/data/services/ble_proximity_service.dart';
+import 'package:myhaystack/features/tracking/domain/entities/tracked_item.dart';
 import 'package:myhaystack/shared/widgets/offline_filter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../../../core/services/ble_proximity_service.dart';
-import '../../../../shared/domain/entities/tracked_item.dart';
 import '../../../../shared/presentation/providers/geocoding_cache_provider.dart';
 import '../../../find_my/presentation/screens/edit_item.dart';
+import 'battery_icon.dart';
 import 'tag_proximity_indicator.dart';
 
 class TagCard extends ConsumerWidget {
@@ -30,18 +31,14 @@ class TagCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final brightness = Theme.of(context).brightness;
-    final itemColorScheme = item.getColorScheme(brightness);
-
-    final (batteryIcon, batteryColor) = switch (item.batteryStatus) {
-      0 => (Icons.battery_full_rounded, Colors.green),
-      1 => (Icons.battery_6_bar_rounded, Colors.amber),
-      2 => (Icons.battery_3_bar_rounded, Colors.orange),
-      _ => (Icons.battery_alert_rounded, Colors.red),
-    };
+    final itemColorScheme = ColorScheme.fromSeed(
+      seedColor: Color(item.color),
+      brightness: brightness,
+    );
 
     final battery = RotatedBox(
       quarterTurns: 1,
-      child: Icon(batteryIcon, color: batteryColor, size: 22),
+      child: BatteryIcon(item.batteryStatus, size: 22),
     );
     final showProximity = BleProximityService.supported;
 

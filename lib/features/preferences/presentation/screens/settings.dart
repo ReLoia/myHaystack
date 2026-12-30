@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:myhaystack/core/providers/core_providers.dart';
 import 'package:myhaystack/features/find_my/presentation/screens/item_management.dart';
-import 'package:myhaystack/features/map/data/models/basemap_provider.dart';
 import 'package:myhaystack/features/onboarding/presentation/screens/onboarding.dart';
-import 'package:myhaystack/features/preferences/presentation/viewmodels/preferences_viewmodel.dart';
-import 'package:myhaystack/core/services/server_history_service.dart';
-import 'package:myhaystack/shared/presentation/providers/app_providers.dart';
+import 'package:myhaystack/features/preferences/application/preferences.dart';
+import 'package:myhaystack/features/tracking/data/services/server_history_service.dart';
+import 'package:myhaystack/features/tracking/providers/tracking_providers.dart';
+import 'package:myhaystack/shared/models/basemap_provider.dart';
 
 import '../widgets/connection_modal.dart';
 import '../widgets/section_title.dart';
@@ -27,7 +28,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   @override
   void initState() {
     super.initState();
-    final state = ref.read(preferencesViewModelProvider);
+    final state = ref.read(preferencesProvider);
     _daysController.text = state.daysRetrieval.toString();
   }
 
@@ -89,8 +90,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(preferencesViewModelProvider);
-    final viewModel = ref.read(preferencesViewModelProvider.notifier);
+    final state = ref.watch(preferencesProvider);
+    final viewModel = ref.read(preferencesProvider.notifier);
 
     final bool isConnectionPrefMissing = state.serverUrl.isEmpty;
     final historyBackend = ServerHistoryService.backendOrigin(state.serverUrl);

@@ -25,5 +25,7 @@ class LocationPoints extends Table {
   IntColumn get batteryStatus => integer().nullable()();
 
   @override
-  List<Set<Column>> get uniqueKeys => [{trackedItemId, timestamp}];
+  List<Set<Column>> get uniqueKeys => [
+    {trackedItemId, timestamp},
+  ];
 }

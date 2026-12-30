@@ -4,9 +4,9 @@ import 'package:flutter_map_animations/flutter_map_animations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:myhaystack/features/map/presentation/widgets/core_map.dart';
+import 'package:myhaystack/features/preferences/application/preferences.dart';
 import 'package:myhaystack/features/preferences/presentation/screens/settings.dart';
-import 'package:myhaystack/features/preferences/presentation/viewmodels/preferences_viewmodel.dart';
-import 'package:myhaystack/shared/domain/entities/tracked_item.dart';
+import 'package:myhaystack/features/tracking/domain/entities/tracked_item.dart';
 
 import '../../../../core/services/location_service.dart';
 import '../viewmodels/map_viewmodel.dart';
@@ -165,7 +165,7 @@ class _MapPageState extends ConsumerState<MapPage>
                     initialLocation ?? const LatLng(50.85045, 4.34878),
                 onMapReady: () {
                   if (mounted &&
-                      ref.read(preferencesViewModelProvider).autoPanAtStartup) {
+                      ref.read(preferencesProvider).autoPanAtStartup) {
                     _moveToUser();
                   }
                 },

@@ -2,13 +2,13 @@ import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart' show DateTimeRange;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:myhaystack/features/preferences/application/preferences.dart';
+import 'package:myhaystack/features/tracking/data/services/server_history_service.dart';
+import 'package:myhaystack/features/tracking/domain/entities/location_point.dart';
+import 'package:myhaystack/features/tracking/domain/entities/tracked_item.dart';
+import 'package:myhaystack/features/tracking/providers/tracking_providers.dart';
 
-import '../../../../core/services/server_history_service.dart';
 import '../../../../core/utils/time_utils.dart';
-import '../../../../shared/domain/entities/location_point.dart';
-import '../../../../shared/domain/entities/tracked_item.dart';
-import '../../../../shared/presentation/providers/app_providers.dart';
-import '../../../preferences/presentation/viewmodels/preferences_viewmodel.dart';
 import '../../data/models/grouped_location.dart';
 
 final itemHistoryDatesProvider = FutureProvider.autoDispose
@@ -27,7 +27,7 @@ final itemHistoryDayProvider = FutureProvider.autoDispose
 final serverHistoryBackendProvider = FutureProvider.autoDispose
     .family<String?, TrackedItem>((ref, item) async {
       final url = ref.watch(
-        preferencesViewModelProvider.select((state) => state.serverUrl),
+        preferencesProvider.select((state) => state.serverUrl),
       );
       final backend = ServerHistoryService.backendOrigin(url);
       final service = ref.watch(serverHistoryServiceProvider);
@@ -96,9 +96,7 @@ final serverHistoryRangeProvider = Provider.autoDispose
       if (range != null) return range;
 
       final days = ref
-          .watch(
-            preferencesViewModelProvider.select((state) => state.daysRetrieval),
-          )
+          .watch(preferencesProvider.select((state) => state.daysRetrieval))
           .clamp(1, 7);
       final today = DateTime.now().dateOnly;
       return DateTimeRange(

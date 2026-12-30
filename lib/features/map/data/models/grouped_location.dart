@@ -1,6 +1,5 @@
 import 'package:latlong2/latlong.dart';
-
-import '../../../../shared/domain/entities/location_point.dart';
+import 'package:myhaystack/features/tracking/domain/entities/location_point.dart';
 
 class GroupedLocation {
   final int pointCount;

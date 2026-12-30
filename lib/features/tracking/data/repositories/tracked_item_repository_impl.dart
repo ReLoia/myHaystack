@@ -1,16 +1,16 @@
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart' show compute;
-import 'package:myhaystack/shared/domain/entities/location_point.dart';
+import 'package:myhaystack/core/services/key_storage_service.dart';
+import 'package:myhaystack/core/services/preferences_service.dart';
+import 'package:myhaystack/core/utils/logger.dart';
+import 'package:myhaystack/features/tracking/domain/entities/location_point.dart';
 
-import '../../../core/services/key_storage_service.dart';
-import '../../../core/services/macless_haystack_api_service.dart';
-import '../../../core/services/preferences_service.dart';
-import '../../../core/utils/findmy_crypto_utils.dart';
-import '../../../core/utils/logger.dart';
 import '../../domain/entities/tracked_item.dart';
 import '../../domain/repositories/tracked_item_repository.dart';
 import '../local/database.dart';
 import '../models/location_report_model.dart';
+import '../services/macless_haystack_api_service.dart';
+import '../utils/findmy_crypto_utils.dart';
 
 class TrackedItemRepositoryImpl implements TrackedItemRepository {
   final AppDatabase _db;

@@ -1,9 +1,9 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:myhaystack/core/utils/logger.dart';
 
-import '../../shared/data/models/location_report_model.dart';
-import '../utils/logger.dart';
+import '../models/location_report_model.dart';
 
 class MaclessHaystackApiService {
   final Dio _dio;

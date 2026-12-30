@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:myhaystack/core/utils/url_utils.dart';
-import 'package:myhaystack/features/preferences/presentation/viewmodels/preferences_viewmodel.dart';
-import 'package:myhaystack/shared/presentation/providers/app_providers.dart';
+import 'package:myhaystack/features/preferences/application/preferences.dart';
+import 'package:myhaystack/features/tracking/providers/tracking_providers.dart';
 
 class ConnectionModal extends ConsumerStatefulWidget {
   const ConnectionModal({super.key});
@@ -24,7 +24,7 @@ class _ConnectionModalState extends ConsumerState<ConnectionModal> {
   @override
   void initState() {
     super.initState();
-    final prefsState = ref.read(preferencesViewModelProvider);
+    final prefsState = ref.read(preferencesProvider);
 
     _urlController = TextEditingController(text: prefsState.serverUrl);
     _userController = TextEditingController(text: prefsState.username);
@@ -104,7 +104,7 @@ class _ConnectionModalState extends ConsumerState<ConnectionModal> {
   }
 
   void _savePreferences() {
-    final viewModel = ref.read(preferencesViewModelProvider.notifier);
+    final viewModel = ref.read(preferencesProvider.notifier);
 
     viewModel.updateServerUrl(
       UrlUtils.normalizeServerUrl(_urlController.text.trim()),

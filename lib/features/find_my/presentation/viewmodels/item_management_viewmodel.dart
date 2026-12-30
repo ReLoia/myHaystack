@@ -1,17 +1,8 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:latlong2/latlong.dart';
-import 'package:myhaystack/features/map/presentation/viewmodels/map_viewmodel.dart';
-import 'package:uuid/uuid.dart';
-
-import '../../../../core/services/ble_proximity_service.dart';
-import '../../../../core/services/item_export_service.dart';
-import '../../../../core/services/item_import_service.dart';
-import '../../../../core/utils/findmy_crypto_utils.dart';
-import '../../../../shared/domain/entities/imported_item.dart';
-import '../../../../shared/domain/entities/tracked_item.dart';
-import '../../../../shared/presentation/providers/app_providers.dart';
+import 'package:myhaystack/features/tracking/data/services/ble_proximity_service.dart';
+import 'package:myhaystack/features/tracking/domain/entities/imported_item.dart';
+import 'package:myhaystack/features/tracking/domain/entities/tracked_item.dart';
+import 'package:myhaystack/features/tracking/providers/tracking_providers.dart';
 
 class ItemManagementViewModel extends StreamNotifier<List<TrackedItem>> {
   @override
@@ -24,7 +15,7 @@ class ItemManagementViewModel extends StreamNotifier<List<TrackedItem>> {
     required String privateKey,
     required int color,
     String? emoji,
-  }) => _addItems([
+  }) => ref.read(addItemsUseCaseProvider)([
     ImportedItem(
       name: name,
       privateKey: privateKey,
@@ -35,55 +26,12 @@ class ItemManagementViewModel extends StreamNotifier<List<TrackedItem>> {
 
   Future<void> importItems() async {
     final items = await ref.read(itemImportServiceProvider).pickAndParseJson();
-    await _addItems(items, importing: true);
+    await ref.read(addItemsUseCaseProvider)(items, importing: true);
   }
 
   Future<void> importJsonContent(String content) {
     final items = ref.read(itemImportServiceProvider).parseJsonContent(content);
-    return _addItems(items, importing: true);
-  }
-
-  Future<void> _addItems(
-    List<ImportedItem> items, {
-    required bool importing,
-  }) async {
-    if (items.isEmpty) return;
-    final repo = ref.read(trackedItemRepositoryProvider);
-    final keys = ref.read(keyStorageServiceProvider);
-    final current = await repo.getAllItems();
-    final known = {for (final item in current) item.publicKey};
-    var order = (current.lastOrNull?.orderIndex ?? -1) + 1;
-    for (final item in items) {
-      final String publicKey;
-      try {
-        publicKey = FindMyCryptoUtils.getHashedPublicKeyFromPrivateKey(
-          item.privateKey,
-        );
-      } on FormatException {
-        if (importing) continue;
-        rethrow;
-      }
-      if (!known.add(publicKey)) {
-        if (importing) continue;
-        throw Exception('An item with this key already exists.');
-      }
-
-      await keys.savePrivateKey(publicKey, item.privateKey);
-      await repo.addTrackedItem(
-        TrackedItem(
-          id: const Uuid().v4(),
-          name: item.name,
-          publicKey: publicKey,
-          color: item.color,
-          currLocation: const LatLng(0, 0),
-          emoji: item.emoji?.isNotEmpty == true ? item.emoji : null,
-          orderIndex: order++,
-        ),
-      );
-    }
-    if (known.length > current.length) {
-      unawaited(ref.read(mapViewModelProvider.notifier).syncLocations());
-    }
+    return ref.read(addItemsUseCaseProvider)(items, importing: true);
   }
 
   Future<void> updateItem(TrackedItem item) async {
@@ -108,22 +56,9 @@ class ItemManagementViewModel extends StreamNotifier<List<TrackedItem>> {
     await repo.reorderTrackedItems(items);
   }
 
-  Future<void> deleteItem(TrackedItem item) async {
-    final repo = ref.read(trackedItemRepositoryProvider);
-    final keys = ref.read(keyStorageServiceProvider);
-    if (BleProximityService.supported) {
-      await BleProximityService.instance.removeAlert(item.id);
-    }
-    await repo.deleteTrackedItem(item.id);
-    await keys.deletePrivateKey(item.publicKey);
-  }
+  Future<void> deleteItem(TrackedItem item) =>
+      ref.read(deleteItemUseCaseProvider)(item);
 }
-
-final itemExportServiceProvider = Provider((ref) {
-  return ItemExportService(ref.watch(keyStorageServiceProvider));
-});
-
-final itemImportServiceProvider = Provider((ref) => ItemImportService());
 
 final itemManagementViewModelProvider =
     StreamNotifierProvider<ItemManagementViewModel, List<TrackedItem>>(

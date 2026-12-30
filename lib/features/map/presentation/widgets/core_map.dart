@@ -3,10 +3,9 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_animations/flutter_map_animations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:myhaystack/features/preferences/application/preferences.dart';
+import 'package:myhaystack/shared/models/basemap_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-
-import '../../../preferences/presentation/viewmodels/preferences_viewmodel.dart';
-import '../../data/models/basemap_provider.dart';
 
 class CoreMap extends ConsumerWidget {
   final AnimatedMapController mapController;
@@ -27,7 +26,7 @@ class CoreMap extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final (provider, key) = ref.watch(
-      preferencesViewModelProvider.select((prefs) {
+      preferencesProvider.select((prefs) {
         final selected = BasemapProvider.fromStorage(prefs.basemapProvider);
         final key = prefs.keyFor(selected).trim();
         return (

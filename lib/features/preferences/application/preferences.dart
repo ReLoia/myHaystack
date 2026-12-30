@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:myhaystack/core/providers/core_providers.dart';
 import 'package:myhaystack/core/services/preferences_service.dart';
-import 'package:myhaystack/features/map/data/models/basemap_provider.dart';
-import 'package:myhaystack/shared/presentation/providers/app_providers.dart';
+import 'package:myhaystack/shared/models/basemap_provider.dart';
 
 class PreferencesState {
   final String serverUrl;
@@ -124,7 +124,7 @@ class PreferencesNotifier extends Notifier<PreferencesState> {
   }
 }
 
-final preferencesViewModelProvider =
+final preferencesProvider =
     NotifierProvider<PreferencesNotifier, PreferencesState>(
       () => PreferencesNotifier(),
     );

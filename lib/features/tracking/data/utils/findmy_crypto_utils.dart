@@ -21,8 +21,8 @@ import 'dart:typed_data';
 
 import 'package:pointycastle/export.dart';
 
-import '../../shared/data/models/decrypted_location_model.dart';
-import '../../shared/data/models/location_report_model.dart';
+import '../models/decrypted_location_model.dart';
+import '../models/location_report_model.dart';
 
 class FindMyCryptoUtils {
   static final ECCurve_secp224r1 _curveParams = ECCurve_secp224r1();

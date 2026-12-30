@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/models/grouped_location.dart';
+import 'battery_icon.dart';
 import 'timeline_painter.dart';
 
 class HistoryTimelineItem extends StatelessWidget {
@@ -98,7 +99,7 @@ class HistoryTimelineItem extends StatelessWidget {
                             data: const IconThemeData(size: 22),
                             child: RotatedBox(
                               quarterTurns: 1,
-                              child: group.lastPoint.batteryIcon,
+                              child: BatteryIcon(group.lastPoint.batteryStatus),
                             ),
                           ),
                         ],

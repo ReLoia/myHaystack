@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:myhaystack/core/services/ble_proximity_service.dart';
-import 'package:myhaystack/core/services/server_history_service.dart';
-import 'package:myhaystack/features/preferences/presentation/viewmodels/preferences_viewmodel.dart';
+import 'package:myhaystack/features/preferences/application/preferences.dart';
 import 'package:myhaystack/features/preferences/presentation/widgets/section_title.dart';
-import 'package:myhaystack/shared/domain/entities/tracked_item.dart';
-import 'package:myhaystack/shared/presentation/providers/app_providers.dart';
+import 'package:myhaystack/features/tracking/data/services/ble_proximity_service.dart';
+import 'package:myhaystack/features/tracking/data/services/server_history_service.dart';
+import 'package:myhaystack/features/tracking/domain/entities/tracked_item.dart';
+import 'package:myhaystack/features/tracking/providers/tracking_providers.dart';
 
 import '../../../map/presentation/screens/item_history.dart';
 import '../viewmodels/item_management_viewmodel.dart';
@@ -207,9 +207,7 @@ class _EditItemPageState extends ConsumerState<EditItemPage> {
 
   @override
   Widget build(BuildContext context) {
-    final serverUrl = ref.watch(
-      preferencesViewModelProvider.select((s) => s.serverUrl),
-    );
+    final serverUrl = ref.watch(preferencesProvider.select((s) => s.serverUrl));
     final backend = ServerHistoryService.backendOrigin(serverUrl);
     final provider = backend == null
         ? null

@@ -1,8 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../../../../core/utils/logger.dart';
-import '../../../../shared/domain/entities/tracked_item.dart';
-import '../../../../shared/presentation/providers/app_providers.dart';
+import 'package:myhaystack/features/tracking/domain/entities/tracked_item.dart';
+import 'package:myhaystack/features/tracking/providers/tracking_providers.dart';
 
 class MapState {
   const MapState({required this.items, required this.currentIndex});
@@ -24,14 +22,7 @@ class MapViewModel extends StreamNotifier<MapState> {
     });
   }
 
-  Future<int> syncLocations() async {
-    try {
-      return await ref.read(syncLocationsUseCaseProvider)();
-    } catch (_) {
-      Logger.error('Location sync failed', prefix: 'MapViewModel');
-      return 0;
-    }
-  }
+  Future<int> syncLocations() => ref.read(syncLocationsUseCaseProvider)();
 
   void updateIndex(int index) {
     final current = state.value;

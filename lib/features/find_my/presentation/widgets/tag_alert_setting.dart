@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../../../../core/services/ble_proximity_service.dart';
-import '../../../../shared/domain/entities/tracked_item.dart';
-import '../../../../shared/presentation/providers/app_providers.dart';
+import 'package:myhaystack/core/providers/core_providers.dart';
+import 'package:myhaystack/features/tracking/data/services/ble_proximity_service.dart';
+import 'package:myhaystack/features/tracking/domain/entities/tracked_item.dart';
 
 class TagAlertSetting extends ConsumerStatefulWidget {
   const TagAlertSetting({super.key, required this.item});

@@ -3,10 +3,10 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_map_animations/flutter_map_animations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:myhaystack/features/tracking/data/services/server_history_service.dart';
+import 'package:myhaystack/features/tracking/domain/entities/tracked_item.dart';
 
-import '../../../../core/services/server_history_service.dart';
 import '../../../../core/utils/time_utils.dart';
-import '../../../../shared/domain/entities/tracked_item.dart';
 import '../viewmodels/item_history_viewmodel.dart';
 import '../widgets/core_map.dart';
 import '../widgets/history_bottom_sheet.dart';

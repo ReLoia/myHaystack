@@ -2,8 +2,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
-import 'package:myhaystack/core/services/server_history_service.dart';
-import 'package:myhaystack/shared/presentation/providers/app_providers.dart';
+import 'package:myhaystack/features/tracking/data/services/server_history_service.dart';
+import 'package:myhaystack/features/tracking/providers/tracking_providers.dart';
 
 import 'section_title.dart';
 

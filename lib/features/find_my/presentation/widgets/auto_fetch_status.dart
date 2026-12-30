@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:myhaystack/core/services/server_history_service.dart';
+import 'package:myhaystack/features/tracking/data/services/server_history_service.dart';
 
 class AutoFetchStatus extends StatelessWidget {
   const AutoFetchStatus({super.key, required this.status});

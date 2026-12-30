@@ -5,13 +5,13 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart' show TimeOfDay;
 import 'package:latlong2/latlong.dart';
+import 'package:myhaystack/core/services/key_storage_service.dart';
+import 'package:myhaystack/core/services/preferences_service.dart';
 
-import '../../shared/data/models/location_report_model.dart';
-import '../../shared/domain/entities/location_point.dart';
-import '../../shared/domain/entities/tracked_item.dart';
+import '../../domain/entities/location_point.dart';
+import '../../domain/entities/tracked_item.dart';
+import '../models/location_report_model.dart';
 import '../utils/findmy_crypto_utils.dart';
-import 'key_storage_service.dart';
-import 'preferences_service.dart';
 
 typedef ServerHistoryPoint = ({LocationPoint location, DateTime retrievedAt});
 typedef QuietHours = ({TimeOfDay start, TimeOfDay end, String timezone});

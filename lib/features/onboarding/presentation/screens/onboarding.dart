@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:myhaystack/features/map/data/models/basemap_provider.dart';
 import 'package:myhaystack/features/onboarding/presentation/widgets/carto_key_guide.dart';
-import 'package:myhaystack/features/preferences/presentation/viewmodels/preferences_viewmodel.dart';
+import 'package:myhaystack/features/preferences/application/preferences.dart';
+import 'package:myhaystack/shared/models/basemap_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class OnboardingPage extends ConsumerStatefulWidget {
   final bool isFirstLaunch;
@@ -22,7 +22,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
   @override
   void initState() {
     super.initState();
-    final state = ref.read(preferencesViewModelProvider);
+    final state = ref.read(preferencesProvider);
     if (state.basemapProvider.isNotEmpty) {
       _selectedProvider = BasemapProvider.fromStorage(state.basemapProvider);
       _apiKeyController.text = state.keyFor(_selectedProvider!);
@@ -37,9 +37,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
 
   void _onProviderSelected(BasemapProvider provider) {
     if (provider == _selectedProvider) return;
-    _apiKeyController.text = ref
-        .read(preferencesViewModelProvider)
-        .keyFor(provider);
+    _apiKeyController.text = ref.read(preferencesProvider).keyFor(provider);
     setState(() => _selectedProvider = provider);
   }
 
@@ -63,7 +61,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
       return;
     }
 
-    final viewModel = ref.read(preferencesViewModelProvider.notifier);
+    final viewModel = ref.read(preferencesProvider.notifier);
     await viewModel.updateBasemap(provider, _apiKeyController.text.trim());
     if (widget.isFirstLaunch) {
       // AppLayout switches to the map and keeps its share listener alive.
